@@ -34,7 +34,7 @@ cd nmr_estimators/v44 && python3 -m pytest -q tests
 
 ## Scope and limits
 - The AI and V4.4 agree within about 0.2–0.5 pp at equilibrium on the UNH 2025-12 cool-down. Agreement is not
-  accuracy: accuracy numbers come from simulation with known P (see the AI repository's `docs/VALIDATION.md`). The full write-up is the single analysis note `v44_note.pdf` (V4.4 + AI), distributed separately because it contains real UNH data.
+  accuracy: accuracy numbers come from simulation with known P (see the AI repository's `docs/VALIDATION.md`). The full write-up is the single analysis note `UNH_NMR_polarization_analysis_note.pdf` (V4.4 + AI), distributed separately because it contains real UNH data.
 - Without a TE measurement the absolute scale is known to about 1–2 % of P.
 - The configuration is for the UNH 2025-12 d-butanol setup (31.5–31.9 MHz, 451 points).
 
