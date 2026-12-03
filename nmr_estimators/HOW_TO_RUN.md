@@ -104,6 +104,9 @@ python3 -m online_fitter.mock_labview_client --path "$F" --rate 5
 
 On a Mac you can find the file with `mdfind -name data_record_2025-12-15-16.csv`.
 `--rate` is sweeps per second; `--start N --limit M` replays rows N to N+M−1 only.
+Every new terminal tab starts in your home folder, so run `cd UGC_fork` (e.g. `cd ~/Downloads/UGC_fork`) in each one first.
+For a longer view, e.g. `--rate 5 --start 1000 --limit 1000` (about 3.5 min) covers the polarized Operating sweeps, the switch to Phase at row 1744 and the start of the burn; `--start 0 --limit 2200` replays the whole file.
+To see only the UNH AI next to the Genesis online fit, start terminal 2 with `bash nmr_estimators/start_nmr_estimators.sh --ai-only`: the plot then shows AI P ± σ and Genesis `P_fit`, and AI − `P_fit` below.
 Do not add `--polarization-only` for this file: its rows are marked Tuning/Baseline, so that flag sends 0 sweeps.
 In the 2025-12-15/16 file the ssRF burn is rows 1744–2171 (about 03:01–03:30); select ssRF in Genesis before it.
 
@@ -176,6 +179,10 @@ Other programs can also read the results live on `127.0.0.1:8790` (V4.4) and `12
 | AI version is not the pinned one | rerun the `--force-reinstall` line of step 2 |
 | `waiting for the Genesis publish stream` | normal until Genesis is running |
 | `Connection refused` from the replay | Genesis (terminal 1) is not running yet |
+| `OSError: [Errno 48] Address already in use` in `runs/*.log` | listeners from an earlier start still hold 8790/8791 (closing a plot window does not stop them): `kill $(lsof -tiTCP:8790 -sTCP:LISTEN) $(lsof -tiTCP:8791 -sTCP:LISTEN)`, then start again |
+| plot windows do not appear | they may be behind other windows: Mission Control (F3), or Cmd-Tab to Python then Cmd-` |
+| plot shows only a few minutes | only the sweeps sent so far are drawn; a replay of M sweeps at `--rate R` takes M/R seconds, and restarting the listeners drops what was already sent |
+| something is still running from before | `ps -axo pid,command \| grep -E "online_fitter\|listener\|live_plot" \| grep -v grep`, then `kill` those PIDs |
 | `done: sent 0 sweeps` | remove `--polarization-only` |
 | `ssRF needs an equilibrium reference` | click Update Constants on equilibrium sweeps before switching to ssRF |
 
