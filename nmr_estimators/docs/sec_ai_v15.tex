@@ -122,7 +122,7 @@ netM removes the material and field-shift sensitivity (0.20--0.30~pp up to $\pm1
 
 \paragraph{v1.6.0: Operating bias curve.} A smooth bias curve (Chebyshev degree 9, least squares of $P_\mathrm{true}-P_\mathrm{AI}$ against $P_\mathrm{AI}$ on 24\,000 independent training-domain simulations, zero outside $[-70,80]\%$) is applied to the Operating equilibrium output; the $Q$-violation flag uses the uncorrected value. On the cumulative set (1\,500 sweeps, independent of the curve fit) it improves every step: clean $0.126\to0.050$, noise $0.151\to0.094$, setup $0.738\to0.726$, $\eta_L$ $0.848\to0.834$, gain $0.940\to0.927$, residual $0.939\to0.927$, $Q$ $0.940\to0.935$~pp. Phase is unchanged. 
 
-\paragraph{Dustin benchmark at $P=\pm5\%$.} Extraction error only: nominal setup, measured noise $1\times$, hardware scale ($\approx0.8\%$ of $P$) booked separately; 400 trials.
+\paragraph{Low-$|P|$ benchmark at $P=\pm5\%$.} Extraction error only: nominal setup, measured noise $1\times$, hardware scale ($\approx0.8\%$ of $P$) booked separately; 400 trials.
 \begin{center}\small\begin{tabular}{lcccc}\toprule
 & \multicolumn{2}{c}{$P=+5\%$ [pp]} & \multicolumn{2}{c}{$P=-5\%$ [pp]}\\
 Estimator & RMS & bias & RMS & bias\\\midrule

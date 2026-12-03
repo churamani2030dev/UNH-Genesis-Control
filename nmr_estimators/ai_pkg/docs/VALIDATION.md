@@ -168,7 +168,7 @@ Real ssRF block (UNH Phase, sweeps 1744–2171, after freeze, gain removed, 426 
 
 **Noise-gap experiment (not adopted).** The equilibrium network's per-sweep noise with the setup known is 0.07 / 0.05 pp (Operating / Phase) against 0.01–0.02 pp for a V4.4 fit told the setup. Fine-tuning the frozen network with four noise copies per simulated spectrum and a penalty on the spread of their predictions (weights 1 and 4) did not reduce it: 0.074 / 0.061 and 0.087 / 0.108 pp; the noise class rose from 0.15 / 0.13 to 0.24–0.48 pp and the all-class error was 1.00 / 0.89 and 0.96 / 1.07 pp (frozen 0.95 / 0.90). The earlier larger-data 3-seed ensemble (r8) also raised it (0.15 / 0.12 pp). Noise is below 1 % of the all-class variance, so the frozen equilibrium network is kept.
 
-## Step 9 — v1.6.0: step-by-step error, mitigation map, Dustin benchmark (simulation, known P)
+## Step 9 — v1.6.0: step-by-step error, mitigation map, low-|P| benchmark (simulation, known P)
 
 **Change in v1.6.0.** Operating equilibrium P gets a smooth bias curve: a Chebyshev degree-9 least-squares fit of P_true − P_AI vs P_AI on 24,000 independent training-domain simulations (N-level setup, eta_L, gain ±2 %, 50 % Q-violated with Q/Q(P) in 0.95–1.25, train-split noise), tabulated on a 1 pp grid in [−60, 70] % and zero at −70 / +80 %. `P_equilibrium_raw_pct` keeps the uncorrected value; the Q-violation flag uses it, so flags are unchanged. Phase and the hole-burnt networks are unchanged from v1.5.0.
 
@@ -184,7 +184,7 @@ Real ssRF block (UNH Phase, sweeps 1744–2171, after freeze, gain removed, 426 
 | + sim–data residual | alignment | 0.939 / 0.189 | 0.927 / 0.183 | 0.617 / 0.284 |
 | + Q violation | model assumption | 0.940 / 0.188 | 0.935 / 0.182 | 0.834 / 0.285 |
 
-**Dustin benchmark (nominal setup, measured noise 1×, hardware scale excluded; 400 trials).** Phase, one sweep: 0.047 / 0.047 pp at P = +5 / −5 % (bias +0.012 / −0.024) — meets < 0.05 pp. Operating v1.6.0: one sweep 0.087 / 0.063 pp, mean of 3 sweeps 0.056 / 0.041 pp (bias −0.035 / +0.023) — not yet met at +5 %. With the full normal-domain setup spread the |P| < 10 % error is 0.18 pp (Operating) and 0.15–0.29 pp (Phase), dominated by the setup and scale (degeneracy) classes.
+**Low-|P| benchmark (nominal setup, measured noise 1×, hardware scale excluded; 400 trials).** Phase, one sweep: 0.047 / 0.047 pp at P = +5 / −5 % (bias +0.012 / −0.024) — meets < 0.05 pp. Operating v1.6.0: one sweep 0.087 / 0.063 pp, mean of 3 sweeps 0.056 / 0.041 pp (bias −0.035 / +0.023) — not yet met at +5 %. With the full normal-domain setup spread the |P| < 10 % error is 0.18 pp (Operating) and 0.15–0.29 pp (Phase), dominated by the setup and scale (degeneracy) classes.
 
 **Mitigation map (frozen v1.5.0 networks; 200 replicas per condition).** Raw AI error is 0.3–4 pp for second-site fraction 0.04–0.20, main splitting ±5 %, linewidth ×1.5, asymmetry 0.10 and cable ±2–5 %, and 2–10 pp for field shifts of 5–10 kHz (training covers ±2 kHz). A linear recalibration fitted on independent replicas of the same characterised condition returns all cases except a ≥10 kHz shift to 0.08–0.34 pp. A material/field-aware network trained on 120k extra simulations (second-site fraction 0.02–0.22, splitting ±5 %, width ×0.75–1.5, eta 0–0.10, field ±10 kHz) holds 0.20–0.30 pp across all these conditions, but costs noise precision (0.26 vs 0.15 pp) and Q-violation robustness (1.23 vs 0.94 pp Operating); it is not adopted and is the documented fallback for characterised field/material shifts.
 
@@ -199,3 +199,16 @@ Real ssRF block (UNH Phase, sweeps 1744–2171, after freeze, gain removed, 426 
 4. **C_stray:** it is covered from 0 to +3 pF. The extended range to +5 pF is not yet trained.
 5. **Hole-burnt (ssRF) sweeps:** handled by the hole-burnt network, selected only by the Genesis ssRF tag. Since v1.4.0 it is trained on widened holes; the strongest real burn is still only described to about 5x noise by the simulator, and that estimator reads 0.4–0.6 pp below the equilibrium network on real equilibrium sweeps.
 6. **Phase MC-to-data mismatch:** it is measured at -0.5 pp. It is reported in `alignment_bias_pp` and is not subtracted.
+
+## Step 10 — v1.7.0: low-|P| network (simulation, known P)
+
+A 2-seed network trained only on simulated |P| < 15 % is blended into the v1.6.0 output: weight 1 below |P| = 8 %, linear to 0 at 12 %, so above 12 % v1.7.0 equals v1.6.0. Hole-burnt routing and Q-violation flagging are unchanged.
+
+| Simulated, pp | v1.6.0 | v1.7.0 | V4.4 |
+|---|---|---|---|
+| Operating +5 %, 1 / 3 sweeps | 0.086 / 0.059 | 0.050 / 0.029 | — |
+| Operating all-source, \|P\| < 10 % | 0.177 | 0.163 | 0.150 |
+| Phase all-source, \|P\| < 10 % | 0.284 | 0.171 | 1.778 |
+| All-source, full range, Operating / Phase | 0.943 / 0.853 | 0.943 / 0.848 | 1.478 / 10.705 |
+
+V4.4 is run on the same 600 replicas per mode. A second seed reproduces the result; the 8–12 % handover has no step; the 0.5–4× white / 0–2× structured noise scan shows no regression beyond +0.004 pp. On all 1868 equilibrium-tagged real UNH sweeps (2025-12-15/16), v1.7.0 differs from v1.6.0 only where |P| < 12 %: +0.013 ± 0.056 pp (max 0.25) for |P| < 5 % (712 sweeps), +0.026 ± 0.082 pp (max 0.34) for 5–12 % (36 sweeps), exactly 0 above 12 %, no Q-violation flag changes. Without TE this is the size of the change, not an accuracy.
