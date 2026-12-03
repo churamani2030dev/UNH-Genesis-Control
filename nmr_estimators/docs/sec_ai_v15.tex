@@ -1,0 +1,135 @@
+\section{AI estimator v1.5.0 and v1.6.0: error by step, mitigation map and the 5\% benchmark}\label{sec:ai_v15}
+All numbers in this section are simulation with simulator-known $P$; no TE measurement exists, so real-data agreement is not used as accuracy.
+\paragraph{Cumulative error by step.} One set of 200 replicas per mode ($P$ uniform in $[-60,70]\%$) is carried through seven stages; each stage adds one error source to the same truth. ``inc'' is the quadrature increment $\sqrt{\mathrm{RMS}_k^2-\mathrm{RMS}_{k-1}^2}$ (negative sign: the stage reduced the RMS). V4.4 is the adopted fixed-$Q$ fit run on the identical sweeps.
+\begin{center}\resizebox{\textwidth}{!}{\begin{tabular}{llcccccc}\toprule
+& & \multicolumn{3}{c}{AI v1.5.0 [pp]} & \multicolumn{3}{c}{V4.4 [pp]}\\
+Mode, step & class & RMS & inc & $|P|<10\%$ & RMS & inc & $|P|<10\%$\\\midrule
+Operating clean, nominal & model & 0.130 & 0.130 & 0.058 & 0.000 & 0.000 & 0.000\\
+ + measured noise & data & 0.156 & 0.086 & 0.128 & 0.046 & 0.046 & 0.060\\
+ + circuit setup & degeneracy & 0.701 & 0.684 & 0.185 & 0.732 & 0.730 & 0.110\\
+ + $\eta_L$ & degeneracy (scale) & 0.782 & 0.347 & 0.206 & 0.814 & 0.357 & 0.138\\
+ + readout gain & degeneracy (scale) & 0.880 & 0.403 & 0.260 & 0.814 & 0.000 & 0.138\\
+ + sim--data residual & alignment & 0.879 & 0.000 & 0.263 & 0.814 & 0.000 & 0.140\\
+ + $Q$ violation & model assumption & 0.885 & 0.105 & 0.260 & 1.811 & 1.618 & 0.139\\
+\midrule
+Phase clean, nominal & model & 0.081 & 0.081 & 0.014 & 0.000 & 0.000 & 0.000\\
+ + measured noise & data & 0.110 & 0.075 & 0.075 & 0.053 & 0.053 & 0.056\\
+ + circuit setup & degeneracy & 0.442 & 0.427 & 0.105 & 6.291 & 6.291 & 1.388\\
+ + $\eta_L$ & degeneracy (scale) & 0.559 & 0.344 & 0.128 & 6.299 & 0.314 & 1.380\\
+ + readout gain & degeneracy (scale) & 0.640 & 0.310 & 0.122 & 6.299 & 0.000 & 1.380\\
+ + sim--data residual & alignment & 0.646 & 0.088 & 0.244 & 6.300 & 0.133 & 1.381\\
+ + $Q$ violation & model assumption & 0.884 & 0.603 & 0.246 & 10.753 & 8.714 & 1.401\\
+\bottomrule
+\end{tabular}}\end{center}
+The AI loses most of its accuracy at the circuit-setup, $\eta_L$ and gain steps (degeneracy); noise and the sim--data residual are small increments. V4.4 absorbs the readout gain exactly through its per-sweep linear solve, while the AI input (readout-projected sweep) does not; V4.4 has the lower noise floor but is $2\times$ (Operating) and $12\times$ (Phase) worse once $Q$ departs from spin temperature. Other networks (physics\_multiscale, 3--4.5$\times$ data) reach 0.25--0.35~pp through the residual step but 1.1--1.2~pp after the $Q$ step: a trade between setup and $Q$ robustness seen in all six architectures tried.
+
+\paragraph{Mitigation map (frozen v1.5.0).} Nominal setup, measured noise at $1\times$, 200 test replicas per condition. ``Calibrated'' is the mitigation for a characterised condition: a linear recalibration fitted on 200 independent replicas of the same condition (the AI analogue of including the characterised physics in the forward model).
+\begin{center}\small\begin{longtable}{lcccc}\toprule
+& \multicolumn{2}{c}{Operating RMS [pp]} & \multicolumn{2}{c}{Phase RMS [pp]}\\
+Condition & raw & calibrated & raw & calibrated\\\midrule\endhead
+nominal & 0.143 & 0.109 & 0.100 & 0.081\\
+field shift +0.002 MHz & 0.311 & 0.123 & 0.101 & 0.088\\
+field shift +0.005 MHz & 2.199 & 0.168 & 1.156 & 0.167\\
+field shift +0.010 MHz & 9.707 & 1.009 & 8.208 & 1.332\\
+field shift +0.020 MHz & 21.262 & 3.827 & 23.556 & 8.280\\
+2nd site fraction 0.04 (nom .08) & 1.200 & 0.100 & 0.761 & 0.125\\
+2nd site fraction 0.12 (nom .08) & 1.339 & 0.122 & 0.940 & 0.099\\
+2nd site fraction 0.16 (nom .08) & 2.606 & 0.137 & 2.330 & 0.124\\
+2nd site fraction 0.20 (nom .08) & 3.879 & 0.151 & 3.651 & 0.164\\
+2nd site splitting x0.9 & 0.770 & 0.102 & 0.590 & 0.105\\
+2nd site splitting x1.1 & 0.443 & 0.114 & 0.309 & 0.087\\
+2nd site asymmetry x0.5 & 0.150 & 0.109 & 0.096 & 0.081\\
+2nd site asymmetry x1.5 & 0.130 & 0.109 & 0.110 & 0.082\\
+splitting x0.98 & 0.194 & 0.132 & 0.400 & 0.135\\
+splitting x1.02 & 0.179 & 0.102 & 0.351 & 0.099\\
+splitting x0.95 & 0.373 & 0.170 & 1.379 & 0.307\\
+splitting x1.05 & 1.350 & 0.130 & 0.751 & 0.323\\
+linewidth x0.75 & 0.472 & 0.102 & 0.434 & 0.091\\
+linewidth x1.25 & 0.601 & 0.119 & 0.380 & 0.091\\
+linewidth x1.50 & 1.112 & 0.130 & 0.827 & 0.107\\
+asymmetry eta 0.00 (nom 0.037) & 0.119 & 0.108 & 0.118 & 0.085\\
+asymmetry eta 0.07 (nom 0.037) & 0.465 & 0.135 & 0.120 & 0.094\\
+asymmetry eta 0.10 (nom 0.037) & 1.631 & 0.180 & 0.908 & 0.134\\
+cable -10\% & 14.550 & 0.341 & 0.203 & 0.087\\
+cable -5\% & 5.889 & 0.131 & 0.548 & 0.076\\
+cable -2\% & 2.055 & 0.098 & 0.323 & 0.079\\
+cable +2\% & 1.889 & 0.126 & 0.541 & 0.090\\
+cable +5\% & 4.133 & 0.148 & 1.586 & 0.114\\
+cable +10\% & 6.823 & 0.171 & 4.540 & 0.164\\
+noise white x0.5 structured x0 & 0.128 & 0.085 & 0.079 & 0.050\\
+noise white x1 structured x0 & 0.128 & 0.086 & 0.081 & 0.052\\
+noise white x2 structured x1 & 0.143 & 0.111 & 0.107 & 0.088\\
+noise white x4 structured x2 & 0.183 & 0.163 & 0.167 & 0.156\\
+\bottomrule\end{longtable}\end{center}
+The frozen AI was trained on one material lineshape and a $\pm2$~kHz field shift. Outside that range it is biased by up to several pp (field shift $\geq5$~kHz, second-site fraction, main splitting, linewidth, cable beyond $\pm1\%$). Every case except a 10--20~kHz field shift returns to 0.08--0.34~pp once the condition is characterised. Section~\ref{sec:ai_m} trains the material- and field-aware network that removes the need for per-condition calibration.
+
+\paragraph{Small polarization, including $P=0$ (one sweep, 300 replicas).}
+\begin{center}\small\begin{tabular}{lcccc}\toprule
+& \multicolumn{2}{c}{Operating [pp]} & \multicolumn{2}{c}{Phase [pp]}\\
+True $P$ & RMS (noise) & $|$bias$|$ noiseless & RMS (noise) & $|$bias$|$ noiseless\\\midrule
++0.0\% & 0.069 & 0.024 & 0.040 & 0.014\\
++0.5\% & 0.072 & 0.031 & 0.040 & 0.014\\
+-0.5\% & 0.066 & 0.017 & 0.040 & 0.010\\
++1.0\% & 0.075 & 0.037 & 0.039 & 0.011\\
+-1.0\% & 0.064 & 0.010 & 0.040 & 0.007\\
++2.0\% & 0.081 & 0.047 & 0.043 & 0.010\\
+-2.0\% & 0.063 & 0.007 & 0.037 & 0.001\\
++5.0\% & 0.093 & 0.059 & 0.049 & 0.012\\
+-5.0\% & 0.085 & 0.057 & 0.044 & 0.022\\
++10.0\% & 0.100 & 0.066 & 0.056 & 0.017\\
+-10.0\% & 0.114 & 0.095 & 0.040 & 0.006\\
+\bottomrule\end{tabular}\end{center}
+The absolute error is stable through zero; the sign is never lost at the measured noise. The residual near zero is a smooth model bias (Operating $\approx1\%$ of $P$, $\leq0.06$~pp at $\pm5\%$) plus the single-sweep noise.
+\paragraph{Material- and field-aware network (netM).}\label{sec:ai_m} A dnn\_extra network was trained on 120k extra simulations that vary the second-site fraction (0.02--0.22), second-site splitting ($\times0.9$--1.1) and asymmetry ($\times0.5$--1.5), main splitting ($\pm5\%$), linewidth ($\times0.75$--1.5), main asymmetry (0--0.10) and field shift ($\pm10$~kHz), 50\% with $Q$ off spin temperature, plus the 240k r8 simulations. Same conditions as the mitigation map:
+\begin{center}\small\begin{longtable}{lcccc}\toprule
+& \multicolumn{2}{c}{Operating raw RMS [pp]} & \multicolumn{2}{c}{Phase raw RMS [pp]}\\
+Condition & v1.5.0 & netM & v1.5.0 & netM\\\midrule\endhead
+nominal & 0.143 & 0.243 & 0.100 & 0.212\\
+field shift +0.002 MHz & 0.311 & 0.248 & 0.101 & 0.221\\
+field shift +0.005 MHz & 2.199 & 0.261 & 1.156 & 0.247\\
+field shift +0.010 MHz & 9.707 & 0.272 & 8.208 & 0.257\\
+field shift +0.020 MHz & 21.262 & 13.083 & 23.556 & 23.796\\
+2nd site fraction 0.04 (nom .08) & 1.200 & 0.234 & 0.761 & 0.232\\
+2nd site fraction 0.12 (nom .08) & 1.339 & 0.254 & 0.940 & 0.242\\
+2nd site fraction 0.16 (nom .08) & 2.606 & 0.249 & 2.330 & 0.250\\
+2nd site fraction 0.20 (nom .08) & 3.879 & 0.249 & 3.651 & 0.233\\
+2nd site splitting x0.9 & 0.770 & 0.230 & 0.590 & 0.219\\
+2nd site splitting x1.1 & 0.443 & 0.273 & 0.309 & 0.222\\
+2nd site asymmetry x0.5 & 0.150 & 0.248 & 0.096 & 0.222\\
+2nd site asymmetry x1.5 & 0.130 & 0.242 & 0.110 & 0.202\\
+splitting x0.98 & 0.194 & 0.241 & 0.400 & 0.221\\
+splitting x1.02 & 0.179 & 0.244 & 0.351 & 0.197\\
+splitting x0.95 & 0.373 & 0.230 & 1.379 & 0.268\\
+splitting x1.05 & 1.350 & 0.276 & 0.751 & 0.213\\
+linewidth x0.75 & 0.472 & 0.233 & 0.434 & 0.222\\
+linewidth x1.25 & 0.601 & 0.264 & 0.380 & 0.205\\
+linewidth x1.50 & 1.112 & 0.283 & 0.827 & 0.207\\
+asymmetry eta 0.00 (nom 0.037) & 0.119 & 0.237 & 0.118 & 0.207\\
+asymmetry eta 0.07 (nom 0.037) & 0.465 & 0.261 & 0.120 & 0.240\\
+asymmetry eta 0.10 (nom 0.037) & 1.631 & 0.278 & 0.908 & 0.305\\
+cable -10\% & 14.550 & 7.936 & 0.203 & 0.450\\
+cable -5\% & 5.889 & 2.060 & 0.548 & 0.350\\
+cable -2\% & 2.055 & 0.470 & 0.323 & 0.217\\
+cable +2\% & 1.889 & 0.894 & 0.541 & 0.297\\
+cable +5\% & 4.133 & 4.170 & 1.586 & 0.440\\
+cable +10\% & 6.823 & 6.751 & 4.540 & 1.088\\
+noise white x0.5 structured x0 & 0.128 & 0.090 & 0.079 & 0.130\\
+noise white x1 structured x0 & 0.128 & 0.092 & 0.081 & 0.136\\
+noise white x2 structured x1 & 0.143 & 0.245 & 0.107 & 0.230\\
+noise white x4 structured x2 & 0.183 & 0.470 & 0.167 & 0.410\\
+\bottomrule\end{longtable}\end{center}
+netM removes the material and field-shift sensitivity (0.20--0.30~pp up to $\pm10$~kHz and over the full material range) and cuts the setup + $\eta_L$ + gain steps from 0.94 to 0.38~pp (Operating) and 0.59 to 0.36~pp (Phase). It is worse on measured noise (0.26 vs 0.15~pp, structured noise in particular) and on $Q$ violation (1.23 vs 0.94~pp Operating, 0.91 vs 0.83~pp Phase): the extra lineshape freedom is a further near-degenerate direction, which costs precision. No blend of netM and v1.5.0 improves every step. netM is therefore not adopted; it is the fallback for data with a characterised field or material shift. The measured sim--data residual (data matching, $-0.11$~pp Operating) indicates the UNH material is close to the nominal lineshape, so the nominal-lineshape network remains primary.
+
+\paragraph{v1.6.0: Operating bias curve.} A smooth bias curve (Chebyshev degree 9, least squares of $P_\mathrm{true}-P_\mathrm{AI}$ against $P_\mathrm{AI}$ on 24\,000 independent training-domain simulations, zero outside $[-70,80]\%$) is applied to the Operating equilibrium output; the $Q$-violation flag uses the uncorrected value. On the cumulative set (1\,500 sweeps, independent of the curve fit) it improves every step: clean $0.126\to0.050$, noise $0.151\to0.094$, setup $0.738\to0.726$, $\eta_L$ $0.848\to0.834$, gain $0.940\to0.927$, residual $0.939\to0.927$, $Q$ $0.940\to0.935$~pp. Phase is unchanged. 
+
+\paragraph{Dustin benchmark at $P=\pm5\%$.} Extraction error only: nominal setup, measured noise $1\times$, hardware scale ($\approx0.8\%$ of $P$) booked separately; 400 trials.
+\begin{center}\small\begin{tabular}{lcccc}\toprule
+& \multicolumn{2}{c}{$P=+5\%$ [pp]} & \multicolumn{2}{c}{$P=-5\%$ [pp]}\\
+Estimator & RMS & bias & RMS & bias\\\midrule
+Phase v1.5.0/v1.6.0, one sweep & 0.047 & $+0.012$ & 0.047 & $-0.024$\\
+Phase, mean of 3 sweeps & 0.030 & $+0.012$ & 0.032 & $-0.022$\\
+Operating v1.5.0, one sweep & 0.100 & $-0.065$ & 0.082 & $+0.055$\\
+Operating v1.6.0, one sweep & 0.087 & $-0.041$ & 0.063 & $+0.019$\\
+Operating v1.6.0, mean of 3 sweeps & 0.056 & $-0.035$ & 0.041 & $+0.023$\\
+\bottomrule\end{tabular}\end{center}
+Phase meets the $<0.05$~pp benchmark in one sweep. Operating reaches it at $-5\%$ with three sweeps; at $+5\%$ a $-0.035$~pp residual bias, specific to the nominal setup, keeps it at 0.056~pp. The relative error stays below 1\% of $P$ at larger $P$ (0.04--0.09~pp at 30--60\%). Including the full normal-domain setup spread, the $|P|<10\%$ error is 0.18~pp (Operating) and 0.15--0.29~pp (Phase). This is the degeneracy class: it cannot be removed by training and needs measured circuit values and a TE or known-$P$ point, neither of which exists for this run.

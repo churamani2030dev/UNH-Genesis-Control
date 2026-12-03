@@ -1,0 +1,33 @@
+\subsection{v1.7.0: low-$|P|$ network}
+Dustin's benchmark asks for an extraction error below 0.05~pp at $P=\pm5\%$. With v1.6.0 the Operating result at $+5\%$ was 0.086~pp for one sweep and 0.059~pp for the mean of three, mostly a fixed bias of $-0.04$~pp at the nominal setup. v1.7.0 adds a second network of the same architecture (dnn\_extra, readout-projected input), trained only on the simulated training set restricted to $|P|<15\%$, as the mean of two training seeds. It is blended into the equilibrium estimate with weight 1 for $|P|<8\%$, falling linearly to 0 at $|P|=12\%$ (the weight is set by the v1.6.0 estimate). Above 12\% the output is identical to v1.6.0. Hole-burnt routing and the $Q$-violation flag are unchanged.
+
+\paragraph{Benchmark} Nominal setup, measured noise $1\times$ (white and structured), 400 trials, RMS / bias in pp:
+\begin{center}\small
+\begin{tabular}{lcccc}\toprule
+ & Op, 1 sweep & Op, 3 sweeps & Phase, 1 sweep & Phase, 3 sweeps\\\midrule
+$P=+5\%$, v1.6.0 & 0.086 / $-0.038$ & 0.059 / $-0.039$ & 0.047 / $+0.012$ & 0.030 / $+0.012$\\
+$P=+5\%$, v1.7.0 & \textbf{0.050} / $+0.001$ & \textbf{0.029} / $+0.001$ & \textbf{0.039} / $+0.012$ & \textbf{0.026} / $+0.013$\\
+$P=-5\%$, v1.6.0 & 0.064 / $+0.020$ & 0.041 / $+0.019$ & 0.047 / $-0.024$ & 0.032 / $-0.022$\\
+$P=-5\%$, v1.7.0 & 0.039 / $-0.006$ & 0.023 / $-0.005$ & 0.038 / $-0.019$ & 0.026 / $-0.018$\\
+$P=0$, v1.6.0 & 0.080 / $-0.042$ & 0.058 / $-0.042$ & 0.040 / $+0.011$ & 0.026 / $+0.011$\\
+$P=0$, v1.7.0 & 0.045 / $-0.002$ & 0.026 / $-0.001$ & 0.034 / $-0.001$ & 0.020 / $+0.000$\\
+\bottomrule\end{tabular}
+\end{center}
+
+\paragraph{Covariance at $|P|<10\%$} The same 600 joint replicas per mode as the previous subsection, RMS pp (94 Operating and 88 Phase replicas in the band):
+\begin{center}\small
+\begin{tabular}{lcccccc}\toprule
+Class & AI v1.6.0 Op & AI v1.7.0 Op & V4.4 Op & AI v1.6.0 Ph & AI v1.7.0 Ph & V4.4 Ph\\\midrule
+clean & 0.036 & 0.013 & -- & 0.014 & 0.011 & --\\
+noise & 0.089 & 0.062 & 0.055 & 0.071 & 0.061 & 0.051\\
+setup & 0.155 & 0.143 & 0.147 & 0.107 & 0.102 & 1.746\\
+$\eta_L$ & 0.078 & 0.072 & 0.071 & 0.068 & 0.069 & 0.067\\
+gain & 0.070 & 0.065 & 0.000 & 0.076 & 0.074 & 0.000\\
+sim--data residual & 0.048 & 0.044 & 0.011 & 0.251 & 0.133 & 0.010\\
+$Q$ violation & 0.034 & 0.010 & 0.006 & 0.028 & 0.021 & 0.030\\\midrule
+all together & 0.177 & \textbf{0.163} & 0.150 & 0.284 & \textbf{0.171} & 1.778\\
+\bottomrule\end{tabular}
+\end{center}
+Over the full $P$ range the change is within the replica scatter (all together 0.943 $\to$ 0.943~pp Operating, 0.853 $\to$ 0.848~pp Phase; clean 0.049 / 0.079~pp).
+
+\paragraph{Checks} (i) A second training seed alone reproduces the result ($+5\%$ Operating, 3 sweeps: 0.030~pp; Phase $|P|<10\%$ all together: 0.151~pp). (ii) A scan of $P$ across the handover ($\pm6\ldots\pm14\%$) shows no step: the RMS error is equal to or below v1.6.0 at every point and equal to it from $|P|=12\%$. (iii) A noise scan ($0.5$--$4\times$ white, $0$--$2\times$ structured) at $P=0,\pm5,+10\%$ shows v1.7.0 equal to or better than v1.6.0 in every Operating case. In Phase it is equal or better in all but one case: at $4\times$ white noise and $P=0$ it is 0.094 vs 0.090~pp. (iv) Remaining classes: at $|P|<10\%$ V4.4 is still lower in noise, gain and residual. The AI is lower in setup and all together in Phase, and the two are equal within 0.013~pp all together in Operating.
