@@ -132,6 +132,7 @@ rc = apply_scale_calibration(est.predict(X, "Operating"), k, sk)
 This scales P by k and replaces the eta/gain classes with the calibration error.
 
 Full validation (error budget by class and step, training bounds, data matching, regression, open items): `docs/VALIDATION.md`.
+The single analysis note (V4.4 + AI, `v44_note.pdf`) holds the full write-up; it contains real UNH data and is distributed separately, not in this repository.
 
 ## Regression (`--regress`, `regress_run`)
 This follows the V4.3 `pool43` method:
