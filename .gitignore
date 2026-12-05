@@ -20,3 +20,5 @@ htmlcov/
 
 # Companion NMR estimator run outputs
 nmr_estimators/runs/
+nmr_estimators/pynmr/runs/
+nmr_estimators/pynmr/streams/

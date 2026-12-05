@@ -9,6 +9,8 @@ fit, or any hardware. Each sweep then has three P values: Genesis `P_fit`, V4.4,
 | V4.4 (`v44/`) | per-sweep physics fit of the Q-meter circuit and two-site d-butanol lineshape | `runs/v44_*.csv` | 127.0.0.1:8790 |
 | UNH AI (`unh_pol_estimator`) | neural networks trained only on simulated sweeps with known P; separate hole-burnt network on ssRF sweeps | `runs/ai_*.csv` | 127.0.0.1:8791 |
 
+**PyNMR stream with AI v1.9.0 and V4.5.1, overlaid in the Genesis GUI: [pynmr/README.md](pynmr/README.md).**
+
 **Step-by-step guide with all commands (install, run, replay, ssRF, troubleshooting): [HOW_TO_RUN.md](HOW_TO_RUN.md).**
 
 ## Install (once, in the Genesis Python environment)
