@@ -46,6 +46,17 @@ with `line_sign: 1.0`, and Genesis reads about 7.5 % at a true 40 %.
 Each takes the sign of P from the line's asymmetry, so neither depends on `line_sign`. Below about 5 % P the
 asymmetry is weak, and the sign of a small P is less certain.
 
+## Separate estimator window (Genesis untouched)
+
+To keep Genesis and its online fit exactly as they are, run plain Genesis (`python3 -m online_fitter.run --mode equilibrium`)
+and show the estimators in their own window:
+```
+python3 estimator_gui.py --out ~/cooldown_data
+```
+It only reads the listener's result streams (AI-peak 8793, V4.5.1-peak 8792) and never connects to Genesis (8777/8778).
+It shows P vs time with +-1 sigma_pp error bars, the live P +- sigma readouts, AI minus V4, and the listener status.
+With `--out` it first loads the last `--days` (default 3) of daily CSVs, so a restart keeps the history.
+
 ## Show them in the Genesis GUI
 
 From the UNH-Genesis-Control root (elong branch), start Genesis with the overlay instead of `python3 -m online_fitter.run`:
