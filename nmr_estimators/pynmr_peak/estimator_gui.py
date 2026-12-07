@@ -173,7 +173,7 @@ def main():
             e.load_csv(out, a.days)
         threading.Thread(target=e.read, daemon=True).start()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
-    w = Window(ests, out); w.show()
+    w = Window(ests, out); w.showMaximized()
     print(f"[estimators] display started (AI-peak 8793, V4.5.1-peak 8792){'; history from ' + out if out else ''}", flush=True)
     return app.exec() if hasattr(app, "exec") else app.exec_()
 
