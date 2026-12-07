@@ -9,6 +9,9 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 
 EST = [("AI-peak v2.0.0", 8793, "#39ff6a", "aipeak"), ("V4.5.1-peak", 8792, "#ffe14d", "v451peak")]
 MAXPTS = 500000
+HINT = {"WINDOW_TOO_NARROW": "PyNMR sweep too narrow: set modulation to 400 kHz in PyNMR (needs at least 300 kHz)",
+        "NO_LINE": "no NMR line above the noise yet (normal before the target polarizes)",
+        "ZERO_SIGNAL": "sweep is flat (no signal)", "BAD_ARRAYS": "sweep arrays unreadable"}
 
 
 def _num(v):
@@ -72,6 +75,8 @@ class Window(QtWidgets.QMainWindow):
         cw = QtWidgets.QWidget(); self.setCentralWidget(cw); h = QtWidgets.QHBoxLayout(cw)
 
         sw = QtWidgets.QWidget(); sw.setFixedWidth(380); side = QtWidgets.QVBoxLayout(sw); h.addWidget(sw, 0)
+        self.alert = QtWidgets.QLabel(""); self.alert.setWordWrap(True)
+        self.alert.setStyleSheet("color:#ff6b6b; font-size:11pt; font-weight:bold;"); side.addWidget(self.alert)
         self.lab = {}
         for e in ests:
             nm = QtWidgets.QLabel(f"P ({e.name})"); nm.setStyleSheet("color:#9aa4ae; font-size:11pt;"); nm.setWordWrap(True)
@@ -144,17 +149,42 @@ class Window(QtWidgets.QMainWindow):
                 self.diff.setData([], [])
             if self.follow.isChecked():
                 self.pP.enableAutoRange(); self.pD.enableAutoRange()
-            self.status.setText(self._status())
+            st = self._read_status()
+            self.status.setText(self._status(st))
+            msg = self._why_no_p(st)
+            self.alert.setText(msg)
+            self.pP.setTitle(msg if msg and not any(byts.values()) else None, color="#ff6b6b")
         except Exception as ex:
             self.status.setText(f"display error: {ex}")
 
-    def _status(self):
+    def _read_status(self):
         if not self.out:
-            return ""
+            return None
         try:
             with open(os.path.join(self.out, "status.json")) as fh:
-                s = json.load(fh)
+                return json.load(fh)
         except (OSError, ValueError):
+            return None
+
+    def _why_no_p(self, st):
+        """plain-language reason why no P is shown right now ("" when the latest sweeps give P)"""
+        if not any(e.connected for e in self.ests):
+            return "NOT CONNECTED to the estimators: start Terminal 1 (run_cooldown.sh)"
+        if st is not None and not st.get("connections"):
+            return "PyNMR is not sending sweeps to the estimators: start PyNMR (Terminal 3), click Lock, then Run"
+        if st is not None and st.get("last_rx") and time.time() - st["last_rx"] > 120:
+            return f"no sweep from PyNMR for {(time.time() - st['last_rx']) / 60:.0f} min: is PyNMR running (Run pressed)?"
+        last = [e.rows[-1] for e in self.ests if e.rows]
+        if not last or any(r[1] is not None for r in last):
+            return ""
+        w = [x for x in (last[0][3] or "").split(";") if x]
+        why = next((HINT[x] for x in w if x in HINT), ", ".join(w) or "estimators returned no P")
+        return "no P: " + why
+
+    def _status(self, s):
+        if not self.out:
+            return ""
+        if s is None:
             return f"no status.json in {self.out}"
         lr = s.get("last_rx")
         return (f"listener: {s.get('received', 0)} sweeps received, {s.get('connections', 0)} PyNMR connection(s)\n"
