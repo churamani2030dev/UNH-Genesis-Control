@@ -26,13 +26,14 @@ def _reader(name, port, store, lock):
                         r = json.loads(line)
                     except ValueError:
                         continue
-                    ts, p = r.get("ts"), r.get("P_pct")
+                    ts, p, sg = r.get("ts"), r.get("P_pct"), r.get("sigma_pp")
                     if ts is None:
                         continue
                     ok = isinstance(p, (int, float)) and p == p and r.get("ok", True) is not False
+                    sg = float(sg) if isinstance(sg, (int, float)) and sg == sg and sg >= 0 else None
                     with lock:
                         store[name].pop(ts, None)
-                        store[name][ts] = float(p) if ok else None
+                        store[name][ts] = (float(p), sg) if ok else None
         except OSError:
             pass
         time.sleep(1)
@@ -49,8 +50,11 @@ def install(gui):
         orig_init(self, *a, **k)
         self._ov_lock, self._ov_x = threading.Lock(), {}
         self._ov = {name: {} for name, _, _ in OVERLAY}
-        self._ov_curves = {}
+        self._ov_curves, self._ov_err = {}, {}
         for name, port, color in OVERLAY:
+            self._ov_err[name] = pg.ErrorBarItem(x=np.zeros(0), y=np.zeros(0), height=np.zeros(0), beam=0,
+                                                 pen=pg.mkPen(pg.mkColor(color), width=1))
+            self.p_strip.addItem(self._ov_err[name])
             self._ov_curves[name] = self.p_strip.plot(pen=None, symbol="o", symbolSize=4, symbolBrush=pg.mkColor(color),
                                                       symbolPen=None, name=f"P {name}")
             threading.Thread(target=_reader, args=(name, port, self._ov, self._ov_lock), daemon=True).start()
@@ -76,7 +80,8 @@ def install(gui):
         self._ov_timer = QtCore.QTimer(self)
         self._ov_timer.timeout.connect(self._ov_redraw)
         self._ov_timer.start(500)
-        self._append_warning("overlay: AI-peak v2.0.0 (8793, green) and V4.5.1-peak (8792, yellow) in Polarizations")
+        self._append_warning("overlay: AI-peak v2.0.0 (8793, green) and V4.5.1-peak (8792, yellow) in Polarizations, "
+                             "error bars = +-1 sigma_pp")
 
     def _append_history(self, item):
         orig_append(self, item)
@@ -97,15 +102,18 @@ def install(gui):
                 snap = {k: dict(v) for k, v in self._ov.items()}
             counts = []
             for name, _, _ in OVERLAY:
-                pts = [(self._ov_x[ts], p) for ts, p in snap[name].items() if p is not None and ts in self._ov_x]
+                pts = sorted((self._ov_x[ts], v[0], v[1]) for ts, v in snap[name].items() if v is not None and ts in self._ov_x)
                 if pts:
-                    pts.sort()
-                    self._ov_curves[name].setData(np.array([x for x, _ in pts]), np.array([y for _, y in pts]))
+                    xs = np.array([q[0] for q in pts]); ys = np.array([q[1] for q in pts])
+                    hs = np.array([2 * q[2] if q[2] is not None else 0.0 for q in pts])
+                    self._ov_curves[name].setData(xs, ys)
+                    self._ov_err[name].setData(x=xs, y=ys, height=hs)
                 counts.append(f"{name}: {len(snap[name])}")
                 if name in self._ov_vals and snap[name]:
-                    ts, p = next(reversed(snap[name].items()))
+                    ts, v = next(reversed(snap[name].items()))
                     val, lag = self._ov_vals[name]
-                    val.setText("--" if p is None else f"{p:.2f} %")
+                    val.setText("--" if v is None else f"{v[0]:.2f} %" if v[1] is None else
+                                f"{v[0]:.2f}<span style='font-size:12pt;'> \u00b1 {v[1]:.2f} %</span>")
                     behind = max(0, len(self._ov_x) - len(snap[name]))
                     when = " ".join(str(ts).split()[1:]) or str(ts)
                     lag.setText(f"sweep {when}" + (f",  {behind} behind" if behind else ""))
