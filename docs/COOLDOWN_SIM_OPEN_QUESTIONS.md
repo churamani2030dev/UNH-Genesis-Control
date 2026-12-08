@@ -372,11 +372,14 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       OVP 5.5 V / OCP 0.2 A, set in 627e6a3 (controller, tests,
       microwave_physical.sh, start.sh, STARTUP_INSTRUCTIONS, the SPD1305X
       screen, SAFETY_AND_RECOVERY); PR #1 merged into elong the same day.**
-- [ ] 105. **Where archive_2 saves on the DAQ.** Its default is
+- [x] 105. **Where archive_2 saves on the DAQ.** Its default is
       `/home/shared/cooldown_data` (README says `cooldown-data`). Genesis keeps
       recordings under `$GENESIS_DATA_ROOT` or `<checkout>-local_data/`
       (Utsav's design, kept 2026-10-19). archive_2 honours
       `GENESIS_DATA_ROOT`, so: should its default follow Genesis instead?
+      **Settled 2026-12-08 (Ells): yes, the Genesis data folder.** Each
+      `settings.yaml` has `data_root: genesis`, resolved by
+      `archive/data_paths.py`; one folder per subsystem there.
 - [ ] 106. **archive_2 file layout and rate.** Each start writes one CSV per
       subsystem that is never split (no daily files), and every history Load
       re-reads all of that subsystem's CSVs, so loads slow down as data

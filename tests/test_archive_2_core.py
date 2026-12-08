@@ -374,3 +374,34 @@ def test_unloaded_or_later_waveform_does_not_erase_staged_burn(module,tmp_path,f
     np.testing.assert_array_equal(row['waveform']['normalized_samples'],samples)
     assert row['waveform']['representation']=='staged_arb_period'
     if finish=='next_stage':assert 'different staged waveform' in row['waveform_capture_warning']
+
+
+def test_recordings_go_to_the_genesis_data_folder(module, tmp_path, monkeypatch):
+    """Elena Long (2026-12-08): archive_2 saves in the Genesis data folder
+    ($GENESIS_DATA_ROOT, else <checkout>-local_data), like the rest of Genesis;
+    --data-root still overrides it."""
+    cfg = module('tools.config')
+    from archive.data_paths import data_root
+    monkeypatch.delenv('GENESIS_DATA_ROOT', raising=False)
+    for name in cfg.SUBSYSTEMS:
+        assert cfg.load(name)['data_root'] == str(data_root().resolve())
+        assert cfg.load(name)['output'] == data_root().resolve()/name
+    # the ssRF recipe's waveform products: the Genesis sessions folder
+    from archive.data_paths import ssrf_session_dir
+    ssrf = cfg.load('ssrf')
+    assert (Path(ssrf['data_root'])/ssrf['burn_logging']['session_data_root']).resolve() == \
+        ssrf_session_dir().resolve()
+    monkeypatch.setenv('GENESIS_DATA_ROOT', str(tmp_path/'env'))
+    assert cfg.load('magnet')['output'] == (tmp_path/'env'/'magnet').resolve()
+    assert cfg.load('magnet', data_root=tmp_path/'cli')['output'] == (tmp_path/'cli'/'magnet').resolve()
+    # nothing outside Genesis's own folders at the top of its data root
+    assert not set(cfg.SUBSYSTEMS) & {'archive', 'logs', 'runtime'}
+
+
+def test_a_copy_outside_genesis_needs_a_data_root(tmp_path):
+    target = tmp_path/'standalone'
+    shutil.copytree(ROOT, target, ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache'))
+    env = {k: v for k, v in os.environ.items() if k != 'GENESIS_DATA_ROOT'}
+    result = subprocess.run([sys.executable, str(target/'run.py'), 'magnet', 'list'], cwd=tmp_path,
+                            capture_output=True, text=True, env=env)
+    assert result.returncode != 0 and 'data_root: genesis needs' in result.stderr + result.stdout
