@@ -32,6 +32,10 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
+The button under the Fridge Space pressures plot opens the same plot full
+size in its own window, gui/genesis_panopticon_pressures.bob, also written by
+this script (build_pressures_large).
+
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
 panel is set to (Pump_Unit: mbar, Torr or Pa); the trend-history IOC follows
 that unit and converts, so the Roots gauges' read-backs here are its
@@ -51,6 +55,10 @@ OUT = ROOT / "gui" / "genesis_panopticon.bob"
 #: a 1920x1080 monitor (below the menu, toolbar, tab and zoom rows, above the
 #: status bar) is about 1910 x 920.
 W, H = 1900, 915
+#: the large pressures view, its own window: fits a 1920x1080 monitor with room
+#: for the window's title bar
+PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
+LARGE_W, LARGE_H = 1400, 820
 
 CRYO = "UNH:GEN:CRYO"
 HIST = "UNH:GEN:HIST"
@@ -213,10 +221,10 @@ def led(pv, x, y, size=16):
             f"<height>{size}</height></widget>")
 
 
-def open_button(text, bob, x, y, w=110, h=28, name=None):
+def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
     return (f'<widget type="action_button" version="3.0.0"><name>{name or _name("Open")}</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
-            f'<actions><action type="open_display"><file>{escape(bob)}</file><target>tab</target>'
+            f'<actions><action type="open_display"><file>{escape(bob)}</file><target>{target}</target>'
             f"<description>{escape(text)}</description></action></actions>"
             f"<text>{escape(text)}</text></widget>")
 
@@ -274,15 +282,17 @@ HIST_UNITS = {"MAG": "min", "FRIDGE": "min", "PRESS": "min", "POL": "min", "SHEL
               "LEVEL": "min", "FLOW": "min", "CART": "min", "MAGNET": "min"}
 
 
-def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None):
+def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None,
+                 font_size=9, title_size=10, line_width=2, legend=False):
     """An XY plot of trend-history arrays: x = the group's TIME (relative to
     now, negative, in HIST_UNITS[group]), shown from -span to 0.
 
     traces: (name, history key, rgb, axis); axes: (title, log, minimum, maximum).
     Linear y axes autoscale.  Log axes keep their fixed range: autoscaling a
     log axis breaks (a 1E-323 lower limit) as soon as a trace holds a 0.
-    Unfilled history slots are NaN, so nothing is drawn there."""
-    small = '<font family="Liberation Sans" style="REGULAR" size="9.0"/>'
+    Unfilled history slots are NaN, so nothing is drawn there.
+    The font sizes, line width and legend are for the large views."""
+    small = f'<font family="Liberation Sans" style="REGULAR" size="{float(font_size)}"/>'
     fonts = f"<title_font>{small}</title_font><scale_font>{small}</scale_font>"
     unit = HIST_UNITS[group]
     xa = (f"<x_axis><title>Time ({unit}, 0 = now)</title><autoscale>false</autoscale>"
@@ -300,13 +310,13 @@ def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None)
     tr = "".join(
         f"<trace><name>{escape(n)}</name><x_pv>ca://{hist(group, 'TIME')}</x_pv>"
         f"<y_pv>ca://{hist(group, k)}</y_pv><axis>{a}</axis><trace_type>1</trace_type>"
-        f"<color>{col(rgb)}</color><line_width>2</line_width><point_type>0</point_type>"
+        f"<color>{col(rgb)}</color><line_width>{line_width}</line_width><point_type>0</point_type>"
         f"<point_size>4</point_size><visible>true</visible></trace>" for n, k, rgb, a in traces)
     return (f'<widget type="xyplot" version="3.0.0"><name>Trend_{key}</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title>{escape(title)}</title>"
-            f'<title_font><font family="Liberation Sans" style="BOLD" size="10.0"/></title_font>'
-            f"<show_toolbar>true</show_toolbar><show_legend>false</show_legend>"
+            f'<title_font><font family="Liberation Sans" style="BOLD" size="{float(title_size)}"/></title_font>'
+            f"<show_toolbar>true</show_toolbar><show_legend>{str(legend).lower()}</show_legend>"
             f"{xa}<y_axes>{ax}</y_axes><traces>{tr}</traces>{script or ''}</widget>")
 
 
@@ -434,6 +444,20 @@ FRIDGE_READOUTS = (
 )
 
 
+#: the Fridge Space pressures plot, on the Panopticon and in its large view.
+#: The history IOC converts the TPG 262 from its display unit to Torr
+#: (Pump_Torr, OVC_Torr).  1-1000 Torr, log (Elena Long, 2026-10-24).
+PRESSURES_TITLE = "Pressures (Torr, log)"
+PRESSURE_TRACES = [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
+                   ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
+                   ("Roots top", "Pump_Torr", (220, 0, 160), 0),
+                   ("Roots bottom", "OVC_Torr", (120, 40, 200), 0)]
+PRESSURE_AXIS = ("Torr", True, 1, 1000)
+#: the live reading beside each trace in the large view (as in FRIDGE_READOUTS)
+PRESSURE_NOW = {"Cell_PI": f"{CRYO}:CELL:Cell_PI", "Mano_PI": f"{CRYO}:VAC:LOW:Mano_PI",
+                "Pump_Torr": f"{HIST}:PRESS:Pump_Torr_NOW", "OVC_Torr": f"{HIST}:PRESS:OVC_Torr_NOW"}
+
+
 def fridge_space():
     x, y = 4, 284
     w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"))]
@@ -444,15 +468,14 @@ def fridge_space():
                           [("slm", False, 0, 10)], 60))
     w.append(key(12, 451, [("Sep.", FLOW_COLOURS["Separator"]), ("Roots L", FLOW_COLOURS["Roots L"]),
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
-    # the history IOC converts the TPG 262 from its display unit to Torr (Pump_Torr, OVC_Torr)
-    w.append(history_plot("FridgePressures", "Pressures (Torr, log)", 12, 470, 170, 194, "PRESS",
-                          [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
-                           ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
-                           ("Roots top", "Pump_Torr", (220, 0, 160), 0),
-                           ("Roots bottom", "OVC_Torr", (120, 40, 200), 0)],
-                          [("Torr", True, 1, 1000)], 60))   # 1-1000 Torr, log (Elena Long, 2026-10-24)
-    w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
-    w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
+    w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 170, "PRESS",
+                          PRESSURE_TRACES, [PRESSURE_AXIS], 60))
+    w.append(key(12, 642, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
+    w.append(key(12, 655, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
+    # the plot is small here: open it full size in its own window (an
+    # operator's request, 2026-12-08)
+    w.append(open_button("Larger pressures plot", PRESSURES_LARGE.name, 12, 671, 170, 21,
+                         name="Open_PressuresLarge", target="window"))
     w.append(history_plot("FridgeThermometry", "Fridge thermometry (K)", 188, 314, 282, 224, "FRIDGE",
                           [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
@@ -1046,23 +1069,54 @@ def slowsweep():
     return w
 
 
+def _display(name, width, height, widgets) -> str:
+    body = "\n  ".join(widgets)
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+            f"<!-- Generated by tools/make_panopticon.py: edit the generator, not this file. -->\n"
+            f'<display version="2.0.0">\n'
+            f"  <name>{escape(name)}</name>\n  <width>{width}</width>\n  <height>{height}</height>\n"
+            f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
+
+
+def build_pressures_large() -> str:
+    """The Fridge Space pressures plot, full size, in its own window (opened
+    from the button under the Panopticon's plot).  The same traces, scale and
+    window as the Panopticon's plot, with a legend, bigger fonts and each
+    gauge's reading now.  Read-only, like the Panopticon."""
+    _n[0] = 0
+    w = [rect(0, 0, LARGE_W, LARGE_H, WHITE, name="Page"),
+         rect(0, 0, LARGE_W, 44, NAVY_DARK, name="Header"),
+         label("Fridge pressures", 14, 2, 600, 26, 18, True, WHITE, name="Title"),
+         label("The Panopticon's Fridge Space pressures plot, full size (read-only)", 15, 26, 900, 16, 9,
+               False, WHITE),
+         history_plot("FridgePressuresLarge", PRESSURES_TITLE, 10, 54, 1090, LARGE_H - 64, "PRESS",
+                      PRESSURE_TRACES, [PRESSURE_AXIS], 60, font_size=12, title_size=14, line_width=3,
+                      legend=True),
+         label("Now", 1112, 54, 278, 24, 14, True, NAVY)]
+    for i, (name, k, rgb, _axis) in enumerate(PRESSURE_TRACES):
+        y = 88 + i * 72
+        w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
+        w.append(label(f"{name} (Torr)", 1136, y, 254, 24, 13, True, rgb))
+        w.append(update(PRESSURE_NOW[k], 1112, y + 26, 278, 36, 18, True, fmt=2, prec=3, name=f"Now_{k}"))
+    w.append(label("Time is in minutes before now (0 = newest). The plot opens on the last hour, like the "
+                   "Panopticon; the trend history keeps 6 h. Zoom and pan with the plot's toolbar.",
+                   1112, 392, 278, 110, 11, False, MUTED, wrap=True, valign=0))
+    return _display("Genesis Panopticon - Fridge pressures", LARGE_W, LARGE_H, w)
+
+
 def build() -> str:
     _n[0] = 0
     w = [rect(0, 0, W, H, WHITE, name="Page")]
     for part in (header, magnet_space, fridge_space, shells_space, lab_space, insert_cartoon, nmr,
                  holeburning, sc_magnet, microwaves, epr, slowsweep):
         w.extend(part())
-    body = "\n  ".join(w)
-    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-            f"<!-- Generated by tools/make_panopticon.py: edit the generator, not this file. -->\n"
-            f'<display version="2.0.0">\n'
-            f"  <name>Genesis Panopticon</name>\n  <width>{W}</width>\n  <height>{H}</height>\n"
-            f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
+    return _display("Genesis Panopticon", W, H, w)
 
 
 def main():
-    OUT.write_text(build(), encoding="utf-8", newline="\n")
-    print(f"wrote {OUT}")
+    for path, text in ((OUT, build()), (PRESSURES_LARGE, build_pressures_large())):
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {path}")
 
 
 if __name__ == "__main__":

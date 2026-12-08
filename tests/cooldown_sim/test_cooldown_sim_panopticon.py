@@ -19,6 +19,7 @@ from cooldown_sim.testing import softioc_stub
 
 ROOT = Path(__file__).resolve().parents[2]
 BOB = ROOT / "gui" / "genesis_panopticon.bob"
+LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 HIST_SETTINGS = ROOT / "configs" / "target_physical" / "trend_history" / "settings.yaml"
 
 #: Genesis IOC profiles whose records the screen may show
@@ -112,7 +113,9 @@ def _by_name():
 
 
 def test_committed_screen_is_current():
-    assert BOB.read_text(encoding="utf-8") == _generator().build(), \
+    gen = _generator()
+    assert BOB.read_text(encoding="utf-8") == gen.build(), "regenerate: python tools/make_panopticon.py"
+    assert LARGE.read_text(encoding="utf-8") == gen.build_pressures_large(), \
         "regenerate: python tools/make_panopticon.py"
 
 
@@ -146,7 +149,10 @@ def test_screen_is_read_only():
     assert not [w.findtext("name") for w in root.iter("widget") if w.get("type") in inputs]
     actions = [a.get("type") for a in root.iter("action")]
     assert actions and set(actions) == {"open_display"}
-    assert {a.findtext("target") for a in root.iter("action")} == {"tab"}
+    # every link opens in a tab, except the large pressures plot: its own window
+    targets = {a.findtext("file"): a.findtext("target") for a in root.iter("action")}
+    assert targets.pop(LARGE.name) == "window"
+    assert set(targets.values()) == {"tab"}
 
 
 def test_placeholders_are_grey_and_have_no_pv():
@@ -667,3 +673,68 @@ def test_nmr_spectrum_is_a_line():
     nmr = _by_name()["NMR_Signal"]
     (trace,) = nmr.iter("trace")
     assert (trace.findtext("trace_type"), trace.findtext("point_type")) == ("1", "0")
+
+
+def _box(w):
+    return tuple(int(w.findtext(k)) for k in ("x", "y", "width", "height"))
+
+
+def test_large_pressures_view_opens_from_under_the_plot():
+    """An operator's request (2026-12-08): the pressures plot is too small to
+    read, so a button right under it opens it full size in its own window."""
+    widgets = _by_name()
+    btn, plot, card = widgets["Open_PressuresLarge"], widgets["Trend_FridgePressures"], widgets["Card_Fridge"]
+    (action,) = btn.iter("action")
+    assert (action.findtext("file"), action.findtext("target")) == (LARGE.name, "window")
+    bx, by, bw, bh = _box(btn)
+    px, py, pw, ph = _box(plot)
+    cx, cy, cw, ch = _box(card)
+    # under the plot (below its colour key), as wide as it, inside the Fridge card
+    assert (bx, bw) == (px, pw) and py + ph < by <= py + ph + 40
+    assert cx <= bx and bx + bw <= cx + cw and cy <= by and by + bh <= cy + ch
+    # nothing else overlaps the button
+    for name, w in widgets.items():
+        if name in ("Open_PressuresLarge", "Card_Fridge", "Page") or w.get("type") == "polyline":
+            continue
+        x, y, ww, hh = _box(w)
+        assert x + ww <= bx or bx + bw <= x or y + hh <= by or by + bh <= y, name
+
+
+def test_large_pressures_view_matches_the_panopticon_plot():
+    root = ET.parse(LARGE).getroot()
+    widgets = {w.findtext("name"): w for w in root.findall("widget")}
+    big, small = widgets["Trend_FridgePressuresLarge"], _by_name()["Trend_FridgePressures"]
+    # the same traces, colours, scale and window; bigger, with a legend
+    def traces(w):
+        return [(t.findtext("name"), t.findtext("x_pv"), t.findtext("y_pv"), ET.tostring(t.find("color")))
+                for t in w.iter("trace")]
+    assert traces(big) == traces(small) and len(traces(big)) == 4
+    for path in ("y_axes/y_axis/log_scale", "y_axes/y_axis/autoscale", "y_axes/y_axis/minimum",
+                 "y_axes/y_axis/maximum", "y_axes/y_axis/title", "x_axis/minimum", "x_axis/maximum",
+                 "x_axis/title", "title"):
+        assert big.findtext(path) == small.findtext(path), path
+    assert big.findtext("show_legend") == "true" and big.findtext("show_toolbar") == "true"
+    assert int(big.findtext("width")) > 5 * int(small.findtext("width"))
+    assert int(big.findtext("height")) > 3 * int(small.findtext("height"))
+    # each gauge's reading now: the Panopticon's own readouts, in scientific notation
+    now = {n: w.findtext("pv_name") for n, w in widgets.items() if n.startswith("Now_")}
+    panopticon_pvs = {w.findtext("pv_name") for w in _widgets() if w.get("type") == "textupdate"}
+    assert len(now) == 4 and set(now.values()) <= panopticon_pvs
+    assert {widgets[n].findtext("format") for n in now} == {"2"}
+
+
+def test_large_pressures_view_is_read_only_served_and_fits():
+    text = LARGE.read_text(encoding="utf-8")
+    root = ET.parse(LARGE).getroot()
+    pvs = set(re.findall(r"ca://([A-Za-z0-9:_]+)", text))
+    assert pvs and not pvs - served_pvs(), sorted(pvs - served_pvs())
+    names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
+    assert names and all(n.startswith("ca://UNH:GEN:") for n in names)
+    assert not list(root.iter("action")) and not list(root.iter("script"))
+    assert {w.get("type") for w in root.iter("widget")} <= {"rectangle", "label", "textupdate", "xyplot"}
+    # its own window on a 1920x1080 monitor, nothing outside the canvas
+    w, h = int(root.findtext("width")), int(root.findtext("height"))
+    assert w <= 1900 and h <= 1000
+    for el in root.iter("widget"):
+        x, y, ww, hh = _box(el)
+        assert x + ww <= w and y + hh <= h, el.findtext("name")
