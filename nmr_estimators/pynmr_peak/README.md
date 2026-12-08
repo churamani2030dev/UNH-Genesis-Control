@@ -46,6 +46,16 @@ with `line_sign: 1.0`, and Genesis reads about 7.5 % at a true 40 %.
 Each takes the sign of P from the line's asymmetry, so neither depends on `line_sign`. Below about 5 % P the
 asymmetry is weak, and the sign of a small P is less certain.
 
+## Shift takers: start, check, stop
+
+See `SHIFT_GUIDE.pdf`. In short:
+```
+bash start_estimators.sh            # estimators in the background (auto-restart) + the window; safe to run twice
+bash status_estimators.sh           # running?, PyNMR sending?, latest AI and V4.5.1 P +- sigma
+bash stop_estimators.sh             # stops window and estimators; CSVs are kept (--window-only: window only)
+```
+Defaults: `--out ~/cooldown_data --material d-butanol`; `start_estimators.sh` activates conda env `pynmr312` if conda exists.
+
 ## Separate estimator window (Genesis untouched)
 
 The estimators get every sweep straight from PyNMR (8780), so they run with or without Genesis and its online fit.
