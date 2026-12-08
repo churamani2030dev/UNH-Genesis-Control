@@ -72,6 +72,12 @@ the session.
   and each trace's reading now. To pop one out, drag its tab out of the
   Phoebus window (for example onto another monitor); the same toolbar zooms
   it.
+* **Boil-off heat** (Flows view only): the total Roots flow (L + R, not the
+  separator) x 59.5 mW/slm, as a number and against time. **Set baseline =
+  now** just before turning a heat source on (microwaves, a burn); **Change
+  since baseline** is then the heat it adds, after the flow settles
+  (~15 s). The baseline is a number in the trend-history IOC, and is
+  forgotten when that IOC restarts.
 * **Buttons** in the top header open the Cryo, Microwave, ssRF, NMR-fitter
   and Magnet screens. **Magnet** on the Superconducting Magnet card opens the
   magnet controller, and **Fridge** on the Fridge Space card the fridge

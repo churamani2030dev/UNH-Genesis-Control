@@ -391,3 +391,96 @@ def test_simulated_time_comes_from_the_time_pv(th, tmp_path):
     assert recs["MAG:T_REF"].value == NOON + 450.0
     assert list(v[-3:]) == [300.0, 250.0, 200.0]      # no NaN gaps between the ticks
     assert t[-1] == 0 and t[-2] == pytest.approx(-3.75) and t[-3] == pytest.approx(-7.5)
+
+
+# ------------------------------------------------- sums and the baseline
+def _sum_group(th, baseline=True):
+    src = th.Source("H_mW", "X:L + X:R", scale=59.5, egu="mW", parts=("X:L", "X:R"), baseline=baseline)
+    return th.Group("F", [src], 600, 10)
+
+
+def test_sum_adds_its_parts_then_scales(th):
+    g = _sum_group(th)
+    g.update("H_mW", 4.0, part=0)
+    assert math.isnan(g.latest["H_mW"])                    # NaN while any part is
+    g.update("H_mW", 5.0, part=1)
+    assert g.latest["H_mW"] == pytest.approx(9.0 * 59.5)
+    g.sample(NOON)
+    assert g.buffer.ordered()[1][0][-1] == pytest.approx(535.5)
+    g.update("H_mW", type("ca_nothing", (), {"ok": False})(), part=1)   # a part drops out
+    assert math.isnan(g.latest["H_mW"])
+
+
+def test_sum_backfills_from_its_parts_archives(th, tmp_path):
+    g = _sum_group(th)
+    now = NOON
+    write_archive(tmp_path, "X:L", [(now - 300 + 30 * k, 4.0) for k in range(10)])
+    write_archive(tmp_path, "X:R", [(now - 200 + 30 * k, 6.0) for k in range(7)])
+    g.backfill(tmp_path, now, max_hold=120)
+    t, v = g.buffer.ordered()
+    col = dict(zip(np.round(t - now), v[0]))
+    # NaN until both parts have rows, so the history starts with R's first row
+    assert t[0] == pytest.approx(now - 200) and -250 not in col
+    assert col[-200] == pytest.approx(595.0) and col[-10] == pytest.approx(595.0)
+    assert g.latest["H_mW"] == pytest.approx(595.0)       # until the monitors' first updates
+
+
+def test_baseline_and_the_change_from_it(th):
+    g = _sum_group(th)
+    assert math.isnan(g.delta("H_mW")) and np.all(np.isnan(g.base_line("H_mW")))
+    g.update("H_mW", 4.0, part=0)
+    g.update("H_mW", 5.0, part=1)
+    assert g.set_base_now("H_mW") == pytest.approx(535.5)
+    g.update("H_mW", 6.0, part=1)                          # +1 slm: +59.5 mW
+    assert g.delta("H_mW") == pytest.approx(59.5)
+    line = g.base_line("H_mW")
+    assert len(line) == g.buffer.capacity and np.all(line == np.float32(535.5))
+    g.set_base("H_mW", float("nan"))
+    assert math.isnan(g.delta("H_mW"))
+
+
+def test_sum_settings_are_checked(th):
+    with pytest.raises(ValueError, match="no pv or unit_pv"):
+        th.parse_groups({"groups": {"F": {"sources": {"H": {"pvs": ["X:L"], "pv": "X:L"}}}}})
+    with pytest.raises(ValueError, match="baseline is for sums"):
+        th.parse_groups({"groups": {"F": {"sources": {"H": {"pv": "X:L", "baseline": True}}}}})
+    (g,) = th.parse_groups({"groups": {"F": {"sources": {"H": {"pvs": ["X:L", "X:R"], "scale": 2}}}}})
+    assert g.sources[0].parts == ("X:L", "X:R") and g.sources[0].pv == "X:L + X:R"
+
+
+def test_boil_off_heat_is_the_total_roots_flow_only(th):
+    """Elena Long (2026-12-08): heat from the total Roots flow, never the separator."""
+    settings = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    flow = next(g for g in th.parse_groups(settings) if g.name == "FLOW")
+    heat = next(s for s in flow.sources if s.key == "Roots_mW")
+    assert heat.parts == ("UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM", "UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM")
+    assert not any("SEP" in pv for pv in heat.parts)
+    assert heat.scale == 59.5 and heat.egu == "mW" and heat.baseline
+
+
+def test_device_serves_the_heat_and_its_baseline(th, tmp_path):
+    import asyncio
+    dev = _device(th, tmp_path, NOON)
+    dev._started = True
+    flow = next(g for g in dev.groups if g.name == "FLOW")
+    heat = next(s for s in flow.sources if s.key == "Roots_mW")
+    left, right = dev._callback(flow, heat, 0, heat.parts[0]), dev._callback(flow, heat, 1, heat.parts[1])
+    left(4.0)
+    right(5.0)
+    assert asyncio.run(dev.do_reads())
+    recs = th._stub.builder.records
+    assert recs["FLOW:Roots_mW_NOW"].value == pytest.approx(535.5)
+    assert recs["FLOW:Roots_mW"].value[-1] == pytest.approx(535.5)
+    assert math.isnan(recs["FLOW:Roots_mW_DELTA"].value)
+    recs["FLOW:Roots_mW_SET_BASE"].on_update(1)            # the Set baseline button
+    assert recs["FLOW:Roots_mW_BASE"].value == pytest.approx(535.5)
+    right(6.0)
+    asyncio.run(dev.do_reads())
+    assert recs["FLOW:Roots_mW_DELTA"].value == pytest.approx(59.5)
+    assert np.all(recs["FLOW:Roots_mW_BASE_LINE"].value == np.float32(535.5))
+    recs["FLOW:Roots_mW_BASE"].on_update(500.0)             # a typed baseline
+    assert recs["FLOW:Roots_mW_DELTA"].value == pytest.approx(95.0)
+    recs["FLOW:Roots_mW_SET_BASE"].on_update(0)             # only a 1 sets it
+    assert flow.base["Roots_mW"] == pytest.approx(500.0)
+    # every monitored PV is counted once, the Roots flows included
+    assert recs["Hist_Sources"].value == len(th.monitored_pvs(dev.groups))

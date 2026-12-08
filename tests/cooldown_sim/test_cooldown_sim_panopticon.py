@@ -766,8 +766,13 @@ def test_large_view_is_current_read_only_served_and_fits(view):
     assert pvs and not pvs - served_pvs(), sorted(pvs - served_pvs())
     names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
     assert names and all(n.startswith("ca://UNH:GEN:") for n in names)
-    assert not list(root.iter("action")) and not list(root.iter("script"))
-    assert {w.get("type") for w in root.iter("widget")} <= {"rectangle", "label", "textupdate", "xyplot"}
+    assert not list(root.iter("script"))
+    # read-only, except the Flows view's Set baseline: a number in the trend
+    # history (no instrument), test_flows_view_shows_the_boil_off_heat
+    actions = [(a.get("type"), a.findtext("pv_name"), a.findtext("value")) for a in root.iter("action")]
+    assert actions == ([("write_pv", "ca://UNH:GEN:HIST:FLOW:Roots_mW_SET_BASE", "1")] if view == "Flows" else [])
+    types = {"rectangle", "label", "textupdate", "xyplot"} | ({"action_button"} if view == "Flows" else set())
+    assert {w.get("type") for w in root.iter("widget")} <= types
     # fits a maximized Phoebus window at 100 % (as the Panopticon), nothing outside the canvas
     w, h = int(root.findtext("width")), int(root.findtext("height"))
     assert w <= 1910 and h <= 920
@@ -787,3 +792,33 @@ def test_large_view_note_states_its_window_and_history(view):
     assert f"keeps {keeps}." in note, note
     assert ("last hour" if span == 60 else f"last {span} min") in note, note
     assert note in LARGE_VIEWS[view][1].read_text(encoding="utf-8")
+
+
+def test_flows_view_shows_the_boil_off_heat():
+    """Elena Long (2026-12-08): the boil-off heat from the total Roots flow
+    (never the separator), as a number and against time, with a baseline set
+    by a button; in the Flows view only, not on the Panopticon yet."""
+    root = ET.parse(FLOWS_LARGE).getroot()
+    widgets = {w.findtext("name"): w for w in root.findall("widget")}
+    heat = widgets["Trend_FlowsHeat"]
+    traces = [(t.findtext("x_pv"), t.findtext("y_pv")) for t in heat.iter("trace")]
+    assert traces == [("ca://UNH:GEN:HIST:FLOW:TIME", "ca://UNH:GEN:HIST:FLOW:Roots_mW"),
+                      ("ca://UNH:GEN:HIST:FLOW:TIME", "ca://UNH:GEN:HIST:FLOW:Roots_mW_BASE_LINE")]
+    assert heat.findtext("x_axis/minimum") == "-60.0" and heat.findtext("show_legend") == "true"
+    shown = {widgets[n].findtext("pv_name") for n in ("Heat_Now", "Heat_Base", "Heat_Delta")}
+    assert shown == {f"ca://UNH:GEN:HIST:FLOW:Roots_mW_{r}" for r in ("NOW", "BASE", "DELTA")}
+    assert widgets["Heat_Set_Base"].findtext("text") == "Set baseline = now"
+    # the history serves them: Roots L + R only, at 59.5 mW/slm
+    sources = history_pvs()
+    assert sources["UNH:GEN:HIST:FLOW:Roots_mW"] ==         "UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM + UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM"
+    assert {f"UNH:GEN:HIST:FLOW:Roots_mW_{r}" for r in ("NOW", "BASE", "SET_BASE", "DELTA", "BASE_LINE")}         <= set(sources)
+    # below the flows plot, the panel beside it; nothing overlaps
+    flows = _box(widgets["Trend_FlowsLarge"])
+    assert flows[1] + flows[3] < _box(heat)[1]
+    boxes = {n: _box(w) for n, w in widgets.items() if n not in ("Page",)}
+    for a, (ax, ay, aw, ah) in boxes.items():
+        for b, (bx, by, bw, bh) in boxes.items():
+            if a < b and "Header" not in (a, b) and not {a, b} & {"Title"}:
+                assert ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay, (a, b)
+    # not on the Panopticon yet
+    assert "Roots_mW" not in BOB.read_text(encoding="utf-8")

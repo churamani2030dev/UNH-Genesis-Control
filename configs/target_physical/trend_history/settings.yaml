@@ -76,6 +76,12 @@ trend_history:
         SepFlow_SLM: {pv: UNH:GEN:CRYO:FLOW:SEP:SepFlow_SLM, egu: slm}
         LPump_SLM: {pv: UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM, egu: slm}
         RPump_SLM: {pv: UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM, egu: slm}
+        # boil-off heat into the fridge: the total Roots flow (L + R, never the
+        # separator) x 59.5 mW/slm (C. Keith, PSTP 2024; helium's latent heat
+        # near 1 K gives 62.5).  Its baseline is set from the Panopticon's
+        # Flows view, to read the heat a source adds (Elena Long, 2026-12-08)
+        Roots_mW: {pvs: [UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM, UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM],
+                   scale: 59.5, egu: mW, baseline: true}
     MAGNET:
       # the IPS120-10 magnet supply (magnet_ioc): its own screen
       # (gui/genesis_magnet.bob); not in the cryo archiver's list, so this

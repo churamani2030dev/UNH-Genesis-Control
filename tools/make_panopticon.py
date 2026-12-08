@@ -234,6 +234,16 @@ def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
             f"<text>{escape(text)}</text></widget>")
 
 
+def write_button(text, pv, value, x, y, w, h, name, tooltip=None):
+    """A button that writes ``value`` to ``pv`` (a Genesis logic PV, never an instrument)."""
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="action_button" version="3.0.0"><name>{name}</name>'
+            f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f'<actions><action type="write_pv"><pv_name>ca://{escape(pv)}</pv_name>'
+            f"<value>{escape(str(value))}</value><description>{escape(text)}</description></action></actions>"
+            f"<text>{escape(text)}</text>{font(11, True)}{tip}</widget>")
+
+
 def card(title, x, y, w, h, key, link=None, more=()):
     """A titled card; link = (button text, .bob) adds a button in its header.
     more = ((text, .bob, widget name), ...): further header buttons, to the
@@ -488,6 +498,35 @@ FLOW_TRACES = [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SL
                                                        ("Roots R", "RPump_SLM"))]
 FLOW_AXIS = ("slm", False, 0, 10)
 FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
+#: boil-off heat, (Roots L + R) x 59.5 mW/slm, served by the trend history
+#: (FLOW:Roots_mW, never the separator); only in the Flows view, not on the
+#: Panopticon yet (Elena Long, 2026-12-08)
+HEAT = f"{HIST}:FLOW:Roots_mW"
+HEAT_RGB, BASE_RGB = (200, 40, 40), (110, 110, 110)
+
+
+def flows_heat():
+    """The Flows view's boil-off heat: a plot under the flows, with the
+    baseline drawn, and the numbers and Set baseline button beside it."""
+    w = [history_plot("FlowsHeat", "Boil-off heat, Roots L + R (mW)", 10, 496, 1090, LARGE_H - 506, "FLOW",
+                      [("Roots L + R heat", "Roots_mW", HEAT_RGB, 0),
+                       ("Baseline", "Roots_mW_BASE_LINE", BASE_RGB, 0)],
+                      [("mW", False, 0, 1000)], 60, font_size=12, title_size=14, line_width=3, legend=True),
+         label("Boil-off heat", 1112, 506, 278, 24, 14, True, NAVY),
+         label("Roots L + R flow x 59.5 mW/slm; the separator is not included", 1112, 530, 278, 30, 9,
+               False, MUTED, wrap=True, valign=0)]
+    rows = (("Now (mW)", f"{HEAT}_NOW", HEAT_RGB, 18, "Heat_Now"),
+            ("Baseline (mW)", f"{HEAT}_BASE", BASE_RGB, 14, "Heat_Base"),
+            ("Change since baseline (mW)", f"{HEAT}_DELTA", TEXT, 18, "Heat_Delta"))
+    y = 564
+    for caption, pv, rgb, size, name in rows:
+        w.append(label(caption, 1112, y, 278, 16, 10, True, rgb))
+        w.append(update(pv, 1112, y + 16, 278, 32, size, True, fmt=1, prec=0, name=name))
+        y += 54
+    w.append(write_button("Set baseline = now", f"{HEAT}_SET_BASE", 1, 1112, y + 4, 278, 32, "Heat_Set_Base",
+                          tooltip="The baseline becomes the boil-off heat now; the change since then is the "
+                                  "heat added (e.g. press just before turning a source on)"))
+    return w
 
 #: the Shells Space vacuum plot, on the Panopticon and in its large view
 SHELLS_TITLE = "Shells (insulating) vacuum, log"
@@ -506,7 +545,7 @@ LARGE_VIEWS = {
                       now=PRESSURE_NOW, unit="Torr", fmt=(2, 3)),
     "Flows": dict(card="Fridge", path=FLOWS_LARGE, title="Fridge flows", what="flows",
                   plot=("FlowsLarge", FLOWS_TITLE, "FLOW", FLOW_TRACES, FLOW_AXIS, 60),
-                  now=FLOW_NOW, unit="slm", fmt=(1, 2)),
+                  now=FLOW_NOW, unit="slm", fmt=(1, 2), plot_h=436, extra=flows_heat),
     "Level": dict(card="Magnet", path=MAGNET_LEVEL_LARGE, title="Magnet LHe level", what="LHe level",
                   plot=("MagnetLevelLarge", MAGNET_LEVEL_TITLE, "LEVEL", MAGNET_LEVEL_TRACES,
                         MAGNET_LEVEL_AXIS, 40),
@@ -1172,7 +1211,7 @@ def build_large(view: str) -> str:
          label(v["title"], 14, 2, 600, 26, 18, True, WHITE, name="Title"),
          label(f"The Panopticon's {v['card']} Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
                False, WHITE),
-         history_plot(key_, title, 10, 54, 1090, LARGE_H - 64, group, traces, [axis], span,
+         history_plot(key_, title, 10, 54, 1090, v.get("plot_h", LARGE_H - 64), group, traces, [axis], span,
                       font_size=12, title_size=14, line_width=3, legend=True),
          label("Now", 1112, 54, 278, 24, 14, True, NAVY)]
     for i, (name, k, rgb, _axis) in enumerate(traces):
@@ -1180,7 +1219,10 @@ def build_large(view: str) -> str:
         w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
         w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
         w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
-    w.append(label(large_view_note(view), 1112, 392, 278, 110, 11, False, MUTED, wrap=True, valign=0))
+    w.append(label(large_view_note(view), 1112, 340 if "extra" in v else 392, 278, 110, 11, False, MUTED,
+                   wrap=True, valign=0))
+    if "extra" in v:
+        w.extend(v["extra"]())
     return _display(f"Genesis Panopticon - {v['title']}", LARGE_W, LARGE_H, w)
 
 
