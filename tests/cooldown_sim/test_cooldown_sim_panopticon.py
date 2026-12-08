@@ -351,7 +351,11 @@ def test_magnet_space_baffles_solenoid_and_sensors():
 
     assert marker("M2")[3] == box("Magnet_Baffle_N1")[1]          # on the lowest neck baffle
     assert marker("M3")[3] == support[1]                          # on the support baffle
-    assert abs(inches((marker("M4")[1] + marker("M4")[3]) / 2) - top_in) <= 0.5      # solenoid top
+    # M4 on the coil's wrap in its upper quarter, a fifth of the way down; not
+    # on the blue rim at the top (July 2020 photos, Elena Long 2026-12-08)
+    m4_in = inches((marker("M4")[1] + marker("M4")[3]) / 2)
+    assert top_in - (top_in - bottom_in) / 4 < m4_in < top_in - 1.0, (m4_in, top_in, bottom_in)
+    assert abs(m4_in - (top_in - gen.M4_DOWN_COIL * (top_in - bottom_in))) <= 0.2
     assert abs(inches((marker("M5")[1] + marker("M5")[3]) / 2) - bottom_in) <= 0.5   # solenoid bottom
     assert marker("M1")[3] == box("Magnet_Baffle_N5")[1]          # on the highest neck baffle
     # the neck and its baffles to scale: as built 31.6, 33.5, 36.4, 40.4, 45.4"

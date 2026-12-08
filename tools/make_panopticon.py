@@ -549,7 +549,7 @@ CARTOON_MARKERS = {
     "F11": (873, 800), "T1": (900, 925), "T3": (900, 1000),
     # magnet sensors, right side of the magnet LHe space: M1 on the highest neck baffle,
     # M2 on the lowest neck baffle (top of the belly), M3 on the magnet-support
-    # baffle at 16.5", M4 at the solenoid's top, M5 at its bottom
+    # baffle at 16.5", M4 on the solenoid's wrap a fifth of the way down, M5 at its bottom
     "M1": (985, 376), "M2": (985, 579), "M3": (985, 801), "M4": (960, 0), "M5": (960, 0),
 }
 
@@ -644,8 +644,14 @@ def _box(widget_xml):
     return el.findtext("name"), (x, y, x + int(el.findtext("width")), y + int(el.findtext("height")))
 
 
-#: markers that sit on (above) or hang from (below) a drawn part
-ATTACH = {"M4": ("top", "Coil_R"), "M5": ("bottom", "Coil_R"), "M1": ("above", "Magnet_Baffle_N5"), "F3": ("below", "Baffle_U5"), "F5": ("above", "Shape_Separator"),
+#: M4 is on the coil's yellow protective wrap, about a fifth of the way down
+#: from the coil's top (inside its upper quarter), not on the blue rim at the
+#: top: July 2020 magnet thermometer photos (Elena Long, 2026-12-08)
+M4_DOWN_COIL = 0.2
+
+#: markers that sit on (above) or hang from (below) a drawn part, or at its
+#: top / bottom edge, or (a number) that fraction of the way down it
+ATTACH = {"M4": (M4_DOWN_COIL, "Coil_R"), "M5": ("bottom", "Coil_R"), "M1": ("above", "Magnet_Baffle_N5"), "F3": ("below", "Baffle_U5"), "F5": ("above", "Shape_Separator"),
           "F6": ("below", "Shape_Separator"), "M2": ("above", "Magnet_Baffle_N1"),
           "M3": ("above", "Magnet_Baffle_Support")}
 
@@ -713,8 +719,9 @@ def insert_cartoon():
         cx, cy = to_screen(mx, my)
         if sensor in ATTACH:
             side, part = ATTACH[sensor]
-            cy = {"above": boxes[part][1] - half, "below": boxes[part][3] + half,
-                  "top": boxes[part][1], "bottom": boxes[part][3]}[side]
+            top, bottom = boxes[part][1], boxes[part][3]
+            cy = (round(top + side * (bottom - top)) if isinstance(side, float) else
+                  {"above": top - half, "below": bottom + half, "top": top, "bottom": bottom}[side])
         marks[sensor] = (round(cx), cy)
     # the fridge's liquid, just above the can and the nose (Elena Long, 2026-11-04)
     can_fill, nose_fill = fridge_fill(boxes["Shape_Fridge_Can"], boxes["Shape_Nose"], marks)
