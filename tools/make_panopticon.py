@@ -33,7 +33,7 @@ wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
 The button under the Fridge Space pressures plot opens the same plot full
-size in its own window, gui/genesis_panopticon_pressures.bob, also written by
+size in its own tab, gui/genesis_panopticon_pressures.bob, also written by
 this script (build_pressures_large).
 
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
@@ -55,8 +55,8 @@ OUT = ROOT / "gui" / "genesis_panopticon.bob"
 #: a 1920x1080 monitor (below the menu, toolbar, tab and zoom rows, above the
 #: status bar) is about 1910 x 920.
 W, H = 1900, 915
-#: the large pressures view, its own window: fits a 1920x1080 monitor with room
-#: for the window's title bar
+#: the large pressures view: fits a maximized Phoebus window on a 1920x1080
+#: monitor, or its own window when the tab is dragged out
 PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 LARGE_W, LARGE_H = 1400, 820
 
@@ -472,10 +472,11 @@ def fridge_space():
                           PRESSURE_TRACES, [PRESSURE_AXIS], 60))
     w.append(key(12, 642, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
     w.append(key(12, 655, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
-    # the plot is small here: open it full size in its own window (an
-    # operator's request, 2026-12-08)
+    # the plot is small here: open it full size (an operator's request,
+    # 2026-12-08).  In a tab, like every Genesis link; drag the tab out of
+    # Phoebus to make it a separate window.
     w.append(open_button("Larger pressures plot", PRESSURES_LARGE.name, 12, 671, 170, 21,
-                         name="Open_PressuresLarge", target="window"))
+                         name="Open_PressuresLarge"))
     w.append(history_plot("FridgeThermometry", "Fridge thermometry (K)", 188, 314, 282, 224, "FRIDGE",
                           [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
@@ -1079,7 +1080,7 @@ def _display(name, width, height, widgets) -> str:
 
 
 def build_pressures_large() -> str:
-    """The Fridge Space pressures plot, full size, in its own window (opened
+    """The Fridge Space pressures plot, full size, in its own tab (opened
     from the button under the Panopticon's plot).  The same traces, scale and
     window as the Panopticon's plot, with a legend, bigger fonts and each
     gauge's reading now.  Read-only, like the Panopticon."""

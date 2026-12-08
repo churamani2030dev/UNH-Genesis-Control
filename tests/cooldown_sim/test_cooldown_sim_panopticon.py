@@ -149,10 +149,7 @@ def test_screen_is_read_only():
     assert not [w.findtext("name") for w in root.iter("widget") if w.get("type") in inputs]
     actions = [a.get("type") for a in root.iter("action")]
     assert actions and set(actions) == {"open_display"}
-    # every link opens in a tab, except the large pressures plot: its own window
-    targets = {a.findtext("file"): a.findtext("target") for a in root.iter("action")}
-    assert targets.pop(LARGE.name) == "window"
-    assert set(targets.values()) == {"tab"}
+    assert {a.findtext("target") for a in root.iter("action")} == {"tab"}
 
 
 def test_placeholders_are_grey_and_have_no_pv():
@@ -681,11 +678,12 @@ def _box(w):
 
 def test_large_pressures_view_opens_from_under_the_plot():
     """An operator's request (2026-12-08): the pressures plot is too small to
-    read, so a button right under it opens it full size in its own window."""
+    read, so a button right under it opens it full size (in a tab, like every
+    Genesis link: tests/test_genesis_gui_navigation.py)."""
     widgets = _by_name()
     btn, plot, card = widgets["Open_PressuresLarge"], widgets["Trend_FridgePressures"], widgets["Card_Fridge"]
     (action,) = btn.iter("action")
-    assert (action.findtext("file"), action.findtext("target")) == (LARGE.name, "window")
+    assert (action.findtext("file"), action.findtext("target")) == (LARGE.name, "tab")
     bx, by, bw, bh = _box(btn)
     px, py, pw, ph = _box(plot)
     cx, cy, cw, ch = _box(card)
@@ -732,9 +730,9 @@ def test_large_pressures_view_is_read_only_served_and_fits():
     assert names and all(n.startswith("ca://UNH:GEN:") for n in names)
     assert not list(root.iter("action")) and not list(root.iter("script"))
     assert {w.get("type") for w in root.iter("widget")} <= {"rectangle", "label", "textupdate", "xyplot"}
-    # its own window on a 1920x1080 monitor, nothing outside the canvas
+    # fits a maximized Phoebus window at 100 % (as the Panopticon), nothing outside the canvas
     w, h = int(root.findtext("width")), int(root.findtext("height"))
-    assert w <= 1900 and h <= 1000
+    assert w <= 1910 and h <= 920
     for el in root.iter("widget"):
         x, y, ww, hh = _box(el)
         assert x + ww <= w and y + hh <= h, el.findtext("name")

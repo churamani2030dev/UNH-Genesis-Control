@@ -67,9 +67,10 @@ the session.
   full as soon as the screen opens; their x axes are minutes (or hours) back
   from now.
 * **Larger pressures plot:** the button under the Fridge Space pressures plot
-  opens it full size in its own window (`genesis_panopticon_pressures.bob`),
-  with a legend and each gauge's reading now. Move the window to another
-  monitor if you like; the same toolbar zooms it.
+  opens it full size in a new tab (`genesis_panopticon_pressures.bob`), with
+  a legend and each gauge's reading now. To pop it out, drag the tab out of
+  the Phoebus window (for example onto another monitor); the same toolbar
+  zooms it.
 * **Buttons** in the headers open the Cryo, Microwave, ssRF and NMR-fitter
   screens; **Magnet** and **Fridge** open the magnet and fridge screens.
 * **Grey "not in Genesis yet" boxes** are LabVIEW-era readouts that Genesis
