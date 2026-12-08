@@ -67,8 +67,8 @@ the session.
   full as soon as the screen opens; their x axes are minutes (or hours) back
   from now.
 * **Larger plots:** **Pressures** and **Flows** in the Fridge Space header,
-  and **Level** and **Thermometry** in the Magnet Space header, open those
-  plots full size in a new tab (`genesis_panopticon_*.bob`), with a legend
+  **Level** and **Thermometry** in the Magnet Space header, and **Pressure**
+  in the Shells Space header open those plots full size in a new tab (`genesis_panopticon_*.bob`), with a legend
   and each trace's reading now. To pop one out, drag its tab out of the
   Phoebus window (for example onto another monitor); the same toolbar zooms
   it.

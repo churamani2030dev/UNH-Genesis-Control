@@ -32,9 +32,9 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
-The Pressures and Flows buttons in the Fridge Space header, and Level and
-Thermometry in the Magnet Space header, open those plots full size in their
-own tabs (gui/genesis_panopticon_*.bob, also written by this script:
+The Pressures and Flows buttons in the Fridge Space header, Level and
+Thermometry in the Magnet Space header, and Pressure in the Shells Space
+header open those plots full size in their own tabs (gui/genesis_panopticon_*.bob, also written by this script:
 build_large, LARGE_VIEWS).
 
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
@@ -62,6 +62,7 @@ PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
 MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
 MAGNET_THERMOMETRY_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
+SHELLS_LARGE = ROOT / "gui" / "genesis_panopticon_shells_pressure.bob"
 LARGE_W, LARGE_H = 1400, 820
 
 CRYO = "UNH:GEN:CRYO"
@@ -288,6 +289,9 @@ def hist(group, key):
 #: time unit of each trend-history group (configs/target_physical/trend_history)
 HIST_UNITS = {"MAG": "min", "FRIDGE": "min", "PRESS": "min", "POL": "min", "SHELLS": "min",
               "LEVEL": "min", "FLOW": "min", "CART": "min", "MAGNET": "min"}
+#: how much each trend-history group keeps (its window), for the large views' notes
+HIST_KEEPS = {"SHELLS": "2 days", "MAGNET": "2 h"}
+HIST_KEEPS_DEFAULT = "6 h"
 
 
 def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None,
@@ -485,7 +489,13 @@ FLOW_TRACES = [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SL
 FLOW_AXIS = ("slm", False, 0, 10)
 FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
 
-#: the large views of the Fridge and Magnet Space plots, opened from their
+#: the Shells Space vacuum plot, on the Panopticon and in its large view
+SHELLS_TITLE = "Shells (insulating) vacuum, log"
+SHELLS_TRACES = [("IONIVAC", "Ion_PI", (110, 50, 200), 0)]
+SHELLS_AXIS = ("Torr", True, 1e-8, 1e-3)
+
+
+#: the large views of the Fridge, Magnet and Shells Space plots, opened from their
 #: card's header (operator requests and Elena Long, 2026-12-08): the card,
 #: file, title, the plot (key, title, history group, traces, axis, window in
 #: min), the readings now ({history key: PV}), their unit and (format,
@@ -505,6 +515,9 @@ LARGE_VIEWS = {
                         what="thermometry",
                         plot=("MagnetThermometryLarge", MAGNET_T_TITLE, "MAG", MAGNET_T_TRACES, MAGNET_T_AXIS, 15),
                         now={f"{s}_TI": thermometer_pv(s) for s in MAGNET_T}, unit="K", fmt=(1, 3)),
+    "Pressure": dict(card="Shells", path=SHELLS_LARGE, title="Shells vacuum", what="vacuum",
+                     plot=("ShellsVacuumLarge", SHELLS_TITLE, "SHELLS", SHELLS_TRACES, SHELLS_AXIS, 60),
+                     now={"Ion_PI": f"{CRYO}:ION:Ion_PI"}, unit="Torr", fmt=(2, 2)),
 }
 
 
@@ -543,10 +556,12 @@ def fridge_space():
 
 def shells_space():
     x, y = 4, 698
-    w = [card("Shells Space", x, y, 304, 213, "Shells")]
-    w.append(history_plot("ShellsVacuum", "Shells (insulating) vacuum, log", 12, 728, 214, 176, "SHELLS",
-                          [("IONIVAC", "Ion_PI", (110, 50, 200), 0)],
-                          [("Torr", True, 1e-8, 1e-3)], 60))
+    # Pressure opens the vacuum plot full size (Elena Long, 2026-12-08)
+    w = [card("Shells Space", x, y, 304, 213, "Shells",
+              more=tuple((k, v["path"].name, f"Card_Shells_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Shells"))]
+    w.append(history_plot("ShellsVacuum", SHELLS_TITLE, 12, 728, 214, 176, "SHELLS",
+                          SHELLS_TRACES, [SHELLS_AXIS], 60))
     w.append(field("IONIVAC", f"{CRYO}:ION:Ion_PI", 232, 728, 72, 10, prec=2, fmt=2))
     w.append(field("Gauge comm", f"{CRYO}:ION:COMM", 232, 772, 72, 9, bold=False))
     return w
@@ -1133,9 +1148,19 @@ def _display(name, width, height, widgets) -> str:
             f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
 
 
+def large_view_note(view: str) -> str:
+    """The note beside a large view's plot: its time axis and history."""
+    _, _, group, _, _, span = LARGE_VIEWS[view]["plot"]
+    unit = {"min": "minutes", "h": "hours"}[HIST_UNITS[group]]
+    shown = "hour" if (span, HIST_UNITS[group]) == (60, "min") else f"{span} {HIST_UNITS[group]}"
+    return (f"Time is in {unit} before now (0 = newest). The plot opens on the last {shown}, like the "
+            f"Panopticon; the trend history keeps {HIST_KEEPS.get(group, HIST_KEEPS_DEFAULT)}. "
+            "Zoom and pan with the plot's toolbar.")
+
+
 def build_large(view: str) -> str:
-    """A Fridge or Magnet Space plot full size, in its own tab (opened by its
-    button in that card's header on the Panopticon).  The same traces, scale and window
+    """A Fridge, Magnet or Shells Space plot full size, in its own tab
+    (opened by its button in that card's header on the Panopticon).  The same traces, scale and window
     as the Panopticon's plot, with a legend, bigger fonts and each trace's
     reading now.  Read-only, like the Panopticon."""
     v = LARGE_VIEWS[view]
@@ -1155,9 +1180,7 @@ def build_large(view: str) -> str:
         w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
         w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
         w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
-    w.append(label("Time is in minutes before now (0 = newest). The plot opens on the last hour, like the "
-                   "Panopticon; the trend history keeps 6 h. Zoom and pan with the plot's toolbar.",
-                   1112, 392, 278, 110, 11, False, MUTED, wrap=True, valign=0))
+    w.append(label(large_view_note(view), 1112, 392, 278, 110, 11, False, MUTED, wrap=True, valign=0))
     return _display(f"Genesis Panopticon - {v['title']}", LARGE_W, LARGE_H, w)
 
 

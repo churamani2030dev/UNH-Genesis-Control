@@ -24,6 +24,7 @@ LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
 MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
 MAGNET_T_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
+SHELLS_LARGE = ROOT / "gui" / "genesis_panopticon_shells_pressure.bob"
 HIST_SETTINGS = ROOT / "configs" / "target_physical" / "trend_history" / "settings.yaml"
 
 #: Genesis IOC profiles whose records the screen may show
@@ -692,17 +693,18 @@ LARGE_VIEWS = {"Pressures": ("Fridge", LARGE, "Trend_FridgePressuresLarge", "Tre
                "Flows": ("Fridge", FLOWS_LARGE, "Trend_FlowsLarge", "Trend_Flows"),
                "Level": ("Magnet", MAGNET_LEVEL_LARGE, "Trend_MagnetLevelLarge", "Trend_MagnetLevel"),
                "Thermometry": ("Magnet", MAGNET_T_LARGE, "Trend_MagnetThermometryLarge",
-                               "Trend_MagnetThermometry")}
+                               "Trend_MagnetThermometry"),
+               "Pressure": ("Shells", SHELLS_LARGE, "Trend_ShellsVacuumLarge", "Trend_ShellsVacuum")}
 
 
 def test_large_views_open_from_their_card_headers():
     """Operator requests and Elena Long (2026-12-08): the small plots are hard
     to read.  Fridge Space: Pressures, then Flows, right of Fridge.  Magnet
     Space: Level, then Thermometry (no Magnet link: the magnet controller is
-    on the Superconducting Magnet card).  Each opens its plot full size, in a
+    on the Superconducting Magnet card).  Shells Space: Pressure.  Each opens its plot full size, in a
     tab like every Genesis link (tests/test_genesis_gui_navigation.py)."""
     widgets = _by_name()
-    rows = {"Fridge": [widgets["Card_Fridge_Link"]], "Magnet": []}
+    rows = {"Fridge": [widgets["Card_Fridge_Link"]], "Magnet": [], "Shells": []}
     for view, (card, path, _, _) in LARGE_VIEWS.items():
         btn = widgets[f"Card_{card}_{view}"]
         (action,) = btn.iter("action")
@@ -710,6 +712,7 @@ def test_large_views_open_from_their_card_headers():
         rows[card].append(btn)
     assert [b.findtext("text") for b in rows["Fridge"]] == ["Fridge", "Pressures", "Flows"]
     assert [b.findtext("text") for b in rows["Magnet"]] == ["Level", "Thermometry"]
+    assert [b.findtext("text") for b in rows["Shells"]] == ["Pressure"]
     for card, row in rows.items():
         hx, hy, hw, hh = _box(widgets[f"Card_{card}_Header"])
         boxes = [_box(b) for b in row]
@@ -771,3 +774,16 @@ def test_large_view_is_current_read_only_served_and_fits(view):
     for el in root.iter("widget"):
         x, y, ww, hh = _box(el)
         assert x + ww <= w and y + hh <= h, el.findtext("name")
+
+
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_note_states_its_window_and_history(view):
+    gen = _generator()
+    _, _, group, _, _, span = gen.LARGE_VIEWS[view]["plot"]
+    hist = yaml.safe_load(HIST_SETTINGS.read_text(encoding="utf-8"))["trend_history"]
+    window_s = hist["groups"][group].get("window", hist["window"])
+    keeps = {21600: "6 h", 7200: "2 h", 172800: "2 days"}[window_s]
+    note = gen.large_view_note(view)
+    assert f"keeps {keeps}." in note, note
+    assert ("last hour" if span == 60 else f"last {span} min") in note, note
+    assert note in LARGE_VIEWS[view][1].read_text(encoding="utf-8")
