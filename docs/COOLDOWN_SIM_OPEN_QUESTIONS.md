@@ -307,7 +307,10 @@ named in each item. Numbers are stable: answered items move to *Settled*.
 
 **Live-system fixes (Genesis itself; listed in COOLDOWN_SIM_PROGRESS.md)**
 - [ ] 16. Over-flood alarm: F1_TI LOW/LOLO values (about 5 K / 4.5 K?), and
-      take F1 out of the cold-board interlock rule.
+      take F1 out of the cold-board interlock rule. (2026-11-24 alarm
+      review: the rule trips in every state, warm or cold. F1 reads about
+      195 K at the top of the insert with the fridge at 1 K, so Safe_Fault
+      and Safe_State stay MAJOR.)
 - [ ] 17. Cold-board interlock: what, if anything, should it protect now that
       the supply is varactor bias (the 120 W heater-style rule)?
 - [ ] 27. UCA cable check (live fix): the AMC's UCA input defaults to FULL
@@ -323,6 +326,107 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       magnet)? Should the alarm be a warning (MINOR) or MAJOR at those limits?
 - [ ] 18. When to schedule the live fixes (findings 1-8 plus the vacuum and
       F1 interlock rules).
+- [ ] 100. **Microwave false alarms (alarm review, 2026-11-24).** The base
+      device gives every analogue PV MAJOR/MINOR severities, and the microwave
+      IOCs (`spd1305x`, `vaunix_lms`, `pcl602`) set no limits, so all limits
+      are 0 and every one of their 30 analogue records is in HIHI MAJOR
+      whenever it holds a value (lab and sim). 15 readings alarm from start:
+      `MW:PS` VMEAS, IMEAS, PMEAS, VSET_RBV, ISET_RBV, OVP_RBV, OCP_RBV;
+      `MW:SRC` MW_FI, MW_OutFI, MW_PWRI, MW_SweepStartI/EndI/StepI;
+      `MW:ROBOT` X_CM, Y_CM. The rest alarm once written or served: commands
+      VSET_CMD, ISET_CMD, OVP_CMD, OCP_CMD, MW_FC, MW_PWRC, MW_Sweep*C, and
+      robot X/Y_LOW_CM, X/Y_HIGH_CM, X/Y_MI. (a) Approach: give these IOCs
+      open limits by default, as `scpi_base`/`visa_base` already do, with
+      any real limits in the IOC's `settings.yaml` `records:`? (b) For each
+      PV: no alarm, or which limits?
+- [ ] 101. **Limits that alarm in normal operation (alarm review).**
+      `VAC:Pump_PI` (TPG gauge 1, the Roots pressure) has HIHI 0.1 Torr, so
+      it is MAJOR all through a normal cold run (0.24-0.40 Torr in the
+      2026-06 replay; the handbook's typical is 0.26-0.43 Torr), and at
+      760 Torr when warm. `MAG:M1_TI` (on the highest magnet baffle) has the
+      coil limits HIHI 8 K / HIGH 6 K, and reads 40-55 K at full field.
+      M2-M5_TI are MAJOR whenever the magnet is warm. What limits should
+      Pump_PI and M1_TI have, and should the Warm/Cooldown pages in
+      `states_unh.yaml` relax the magnet's?
+- [ ] 102. **Undefined (UDF, INVALID) PVs at start (alarm review).**
+      `CRYO:STATE:auto`, the supervisor's buttons (ExpertLock/Unlock,
+      MagicPlus/Minus, SweepStart/Stop/Cancel) and `MW:ROBOT:ESTOP` have no
+      initial value, so they show INVALID until first pressed. Give them one?
+      (`STATE:status/material`, `dopant` and `MW:SUP:Dopant` stay undefined
+      until chosen on purpose, b92983b.)
+- [ ] 103. **Instruments that are sometimes absent (alarm review).** The
+      pumping cart's IONIVAC (`ION:PUMP`) shows COMM MAJOR and Ion_PI = 0.0
+      in LOLO MAJOR whenever the cart isn't connected (known issue
+      never-connected-reads-zero); the left flowmeter likewise when absent.
+      Should an absent cart, or flowmeter, alarm at all, and if so as what?
+
+**blimric's archive_2 (PR #1 on origin, tested 2026-12-01 in worktree
+`UNH-Genesis-Control-pr1-archive2`, branch `pr1-archive2`)**
+- [x] 104. **SPD1305X protection limits (sign-off before merge).** The PR's
+      commit 79460f4 raised `DEFAULT_OVP` 5.1 V -> 7.00 V and `DEFAULT_OCP`
+      0.11 A -> 0.200 A in `microwave_ioc/spd1305x/controller.py` ("Fix
+      spd1305x over voltage protection shutdown issue"). These are also the
+      maximum protection PV values. Ells (2026-12-01): OCP 0.200 A
+      accepted; aim for OVP 5.5 V, never above 6 V. His update set OVP to
+      6.0 V. **Settled 2026-12-04: Ells agreed 5.5 V with Ben directly.
+      OVP 5.5 V / OCP 0.2 A, set in 627e6a3 (controller, tests,
+      microwave_physical.sh, start.sh, STARTUP_INSTRUCTIONS, the SPD1305X
+      screen, SAFETY_AND_RECOVERY); PR #1 merged into elong the same day.**
+- [ ] 105. **Where archive_2 saves on the DAQ.** Its default is
+      `/home/shared/cooldown_data` (README says `cooldown-data`). Genesis keeps
+      recordings under `$GENESIS_DATA_ROOT` or `<checkout>-local_data/`
+      (Utsav's design, kept 2026-10-19). archive_2 honours
+      `GENESIS_DATA_ROOT`, so: should its default follow Genesis instead?
+- [ ] 106. **archive_2 file layout and rate.** Each start writes one CSV per
+      subsystem that is never split (no daily files), and every history Load
+      re-reads all of that subsystem's CSVs, so loads slow down as data
+      grows (~93 MB/day at 1 s). The shipped `save_interval_s` is 1 s,
+      while blimric recommends 60 s. Daily files, and which default rate?
+
+**UCA supply (SPD1305X) fails toward full power (raised 2026-12-04)**
+- [ ] 107. **Every protective action turns the UCA output off, and off is
+      0 V, which means NO attenuation (full microwave power).** Unconnected UCA
+      inputs also default to full power. Ells wants a knob spun upward to stop
+      at 5 V, not shut off. What turns the output off today:
+      - the supply's own OVP/OCP trips (5.5 V / 0.2 A);
+      - Genesis polling: a voltage setpoint above 5.0 V turns it off
+        (`controller.py` `read_all`, `_validate_setpoints`);
+      - `initialize_safe` sets 0 V with output off (only runs when
+        `initialize_on_connect` is true; it's false in the lab settings);
+      - loss of AC power, a supply fault, a pulled cable.
+
+      The SPD1305X has no setpoint limit or clamp; OVP only trips. Options:
+      (a) `*LOCK` over SCPI at start, so the knob is disabled. Test on the
+      hardware whether remote writes still work while it's locked.
+      (b) Genesis corrects instead of shutting off: setpoint > 5 V →
+      write VSET 5.0, leave output on. That takes up to ~1 s, and in that
+      second the voltage goes wherever the knob sends it.
+      (c) A hardware clamp on the UCA line (e.g. a zener a bit above 5 V,
+      with the supply's current limit doing the rest).
+      Also needed: the UCA input's maximum safe voltage. VDI's guide gives
+      only 0 V (full) to 5 V (off), with no damage limit, so ask VDI. That
+      number decides how high OVP can safely be. Was this off = full power
+      behaviour also what blimric's OVP shutdowns were doing?
+
+      **Done 2026-12-04 (Ells):** OVP back to 7.0 V (d7def53), and option (b)
+      (1fa5e03): polling sets VSET back to 5.0 V (ISET to its limit, stops a
+      running timer), never switches the output off, and shows each correction in
+      `ERROR`. **Still open:** VDI's UCA damage limit (then revisit OVP);
+      test `*LOCK` on the hardware (option a); hardware clamp (option c);
+      `initialize_safe` still sets 0 V / output off (off in the lab
+      settings); an OVP trip still turns the output off, and Genesis doesn't
+      alarm on it.
+
+**Panopticon magnet thermometers (raised 2026-12-08)**
+- [ ] 108. **Where is M1?** The Panopticon puts M1 on top of the highest
+      neck baffle. The July 2020 magnet thermometer drawing (private,
+      `ref_technotes/magnet_ccs_July20202.pdf`, page 1) seems to show M1 as
+      a vertical sensor on a threaded rod, between two of the lower neck
+      baffles. Page 3's photo shows a sensor mounted that way, but it doesn't
+      say which one it is. If that's M1, which two baffles is it between?
+      (M4 was moved 2026-12-08: it's on the coil's yellow wrap, about a fifth
+      of the way down, not on the blue rim. M2, M3 and M5 look right against
+      that drawing.)
 
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are
