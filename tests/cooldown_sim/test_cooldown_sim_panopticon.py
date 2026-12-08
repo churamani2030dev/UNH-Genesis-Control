@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BOB = ROOT / "gui" / "genesis_panopticon.bob"
 LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
+MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
+MAGNET_T_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
 HIST_SETTINGS = ROOT / "configs" / "target_physical" / "trend_history" / "settings.yaml"
 
 #: Genesis IOC profiles whose records the screen may show
@@ -382,8 +384,11 @@ def test_no_stray_labels_and_buttons_in_card_headers():
     text = BOB.read_text(encoding="utf-8")
     assert "S1-S3" not in text and "LHe / gas" not in text and "mbar" not in text
     widgets = _by_name()
-    # the Magnet Space card opens the magnet controller (Elena Long, 2026-11-04)
-    for card, bob in (("Magnet", "genesis_magnet.bob"), ("Fridge", "genesis_cryo_fridge.bob"),
+    # the magnet controller opens from the Superconducting Magnet card; the
+    # Magnet Space card's header has its large views instead (Elena Long,
+    # 2026-12-08; see test_large_views_open_from_their_card_headers)
+    assert "Card_Magnet_Link" not in widgets
+    for card, bob in (("SCMagnet", "genesis_magnet.bob"), ("Fridge", "genesis_cryo_fridge.bob"),
                       ("Microwaves", "genesis_microwave.bob")):
         btn, head = widgets[f"Card_{card}_Link"], widgets[f"Card_{card}_Header"]
         assert btn.findtext("actions/action/file") == bob
@@ -682,36 +687,43 @@ def _box(w):
     return tuple(int(w.findtext(k)) for k in ("x", "y", "width", "height"))
 
 
-#: the large views: header button -> (file, its plot, the Panopticon's plot)
-LARGE_VIEWS = {"Pressures": (LARGE, "Trend_FridgePressuresLarge", "Trend_FridgePressures"),
-               "Flows": (FLOWS_LARGE, "Trend_FlowsLarge", "Trend_Flows")}
+#: the large views: header button -> (card, file, its plot, the Panopticon's plot)
+LARGE_VIEWS = {"Pressures": ("Fridge", LARGE, "Trend_FridgePressuresLarge", "Trend_FridgePressures"),
+               "Flows": ("Fridge", FLOWS_LARGE, "Trend_FlowsLarge", "Trend_Flows"),
+               "Level": ("Magnet", MAGNET_LEVEL_LARGE, "Trend_MagnetLevelLarge", "Trend_MagnetLevel"),
+               "Thermometry": ("Magnet", MAGNET_T_LARGE, "Trend_MagnetThermometryLarge",
+                               "Trend_MagnetThermometry")}
 
 
-def test_large_views_open_from_the_fridge_header():
-    """Operator requests (2026-12-08): the pressures and flows plots are too
-    small to read.  Pressures, then Flows, right of Fridge in the Fridge Space
-    header (Elena Long), open them full size (in a tab, like every Genesis
-    link: tests/test_genesis_gui_navigation.py)."""
+def test_large_views_open_from_their_card_headers():
+    """Operator requests and Elena Long (2026-12-08): the small plots are hard
+    to read.  Fridge Space: Pressures, then Flows, right of Fridge.  Magnet
+    Space: Level, then Thermometry (no Magnet link: the magnet controller is
+    on the Superconducting Magnet card).  Each opens its plot full size, in a
+    tab like every Genesis link (tests/test_genesis_gui_navigation.py)."""
     widgets = _by_name()
-    head = _box(widgets["Card_Fridge_Header"])
-    row = [widgets["Card_Fridge_Link"]] + [widgets[f"Card_Fridge_{k}"] for k in LARGE_VIEWS]
-    assert [b.findtext("text") for b in row] == ["Fridge", *LARGE_VIEWS]
-    for btn, (path, _, _) in zip(row[1:], LARGE_VIEWS.values()):
+    rows = {"Fridge": [widgets["Card_Fridge_Link"]], "Magnet": []}
+    for view, (card, path, _, _) in LARGE_VIEWS.items():
+        btn = widgets[f"Card_{card}_{view}"]
         (action,) = btn.iter("action")
-        assert (action.findtext("file"), action.findtext("target")) == (path.name, "tab")
-    boxes = [_box(b) for b in row]
-    hx, hy, hw, hh = head
-    for x, y, w, h in boxes:                     # all in the header band, on one row
-        assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh and y == boxes[0][1]
-    for (x0, _, w0, _), (x1, _, _, _) in zip(boxes, boxes[1:]):
-        assert x0 + w0 < x1                      # left to right, not overlapping
-    assert boxes[-1][0] + boxes[-1][2] == hx + hw - 4
+        assert (btn.findtext("text"), action.findtext("file"), action.findtext("target")) ==             (view, path.name, "tab")
+        rows[card].append(btn)
+    assert [b.findtext("text") for b in rows["Fridge"]] == ["Fridge", "Pressures", "Flows"]
+    assert [b.findtext("text") for b in rows["Magnet"]] == ["Level", "Thermometry"]
+    for card, row in rows.items():
+        hx, hy, hw, hh = _box(widgets[f"Card_{card}_Header"])
+        boxes = [_box(b) for b in row]
+        for x, y, w, h in boxes:                 # all in the header band, on one row
+            assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh and y == boxes[0][1]
+        for (x0, _, w0, _), (x1, _, _, _) in zip(boxes, boxes[1:]):
+            assert x0 + w0 < x1                  # left to right, not overlapping
+        assert boxes[-1][0] + boxes[-1][2] == hx + hw - 4, card
     assert "Open_PressuresLarge" not in widgets   # no button under the plot any more
 
 
 @pytest.mark.parametrize("view", LARGE_VIEWS)
 def test_large_view_matches_the_panopticon_plot(view):
-    path, big_name, small_name = LARGE_VIEWS[view]
+    _, path, big_name, small_name = LARGE_VIEWS[view]
     root = ET.parse(path).getroot()
     widgets = {w.findtext("name"): w for w in root.findall("widget")}
     big, small = widgets[big_name], _by_name()[small_name]
@@ -719,14 +731,15 @@ def test_large_view_matches_the_panopticon_plot(view):
     def traces(w):
         return [(t.findtext("name"), t.findtext("x_pv"), t.findtext("y_pv"), ET.tostring(t.find("color")))
                 for t in w.iter("trace")]
-    assert traces(big) == traces(small) and len(traces(big)) >= 3
+    assert traces(big) == traces(small) and traces(big)
     for p in ("y_axes/y_axis/log_scale", "y_axes/y_axis/autoscale", "y_axes/y_axis/minimum",
               "y_axes/y_axis/maximum", "y_axes/y_axis/title", "x_axis/minimum", "x_axis/maximum",
               "x_axis/title", "title"):
         assert big.findtext(p) == small.findtext(p), p
     assert big.findtext("show_legend") == "true" and big.findtext("show_toolbar") == "true"
-    assert int(big.findtext("width")) > 5 * int(small.findtext("width"))
-    assert int(big.findtext("height")) > 3 * int(small.findtext("height"))
+    def area(w):
+        return int(w.findtext("width")) * int(w.findtext("height"))
+    assert area(big) > 10 * area(small) and int(big.findtext("height")) > 3 * int(small.findtext("height"))
     # one reading now per trace: the Panopticon's own readouts
     now = {n: w.findtext("pv_name") for n, w in widgets.items() if n.startswith("Now_")}
     panopticon_pvs = {w.findtext("pv_name") for w in _widgets() if w.get("type") == "textupdate"}
@@ -741,7 +754,7 @@ def test_large_view_matches_the_panopticon_plot(view):
 
 @pytest.mark.parametrize("view", LARGE_VIEWS)
 def test_large_view_is_current_read_only_served_and_fits(view):
-    path = LARGE_VIEWS[view][0]
+    path = LARGE_VIEWS[view][1]
     gen = _generator()
     text = path.read_text(encoding="utf-8")
     assert text == gen.build_large(view), "regenerate: python tools/make_panopticon.py"

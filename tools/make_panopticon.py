@@ -32,9 +32,10 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
-The Pressures and Flows buttons in the Fridge Space header open those plots
-full size in their own tabs, gui/genesis_panopticon_pressures.bob and
-gui/genesis_panopticon_flows.bob, also written by this script (build_large).
+The Pressures and Flows buttons in the Fridge Space header, and Level and
+Thermometry in the Magnet Space header, open those plots full size in their
+own tabs (gui/genesis_panopticon_*.bob, also written by this script:
+build_large, LARGE_VIEWS).
 
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
 panel is set to (Pump_Unit: mbar, Torr or Pa); the trend-history IOC follows
@@ -59,6 +60,8 @@ W, H = 1900, 915
 #: monitor, or its own window when the tab is dragged out
 PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
 FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
+MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
+MAGNET_THERMOMETRY_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
 LARGE_W, LARGE_H = 1400, 820
 
 CRYO = "UNH:GEN:CRYO"
@@ -411,15 +414,27 @@ def header():
     return w
 
 
+#: the Magnet Space plots, on the Panopticon and in their large views
+MAGNET_LEVEL_TITLE = "Magnet LHe level (in)"
+MAGNET_LEVEL_TRACES = [("Magnet LHe", "Magnet_LI", LHE_BLUE, 0)]
+MAGNET_LEVEL_AXIS = ("in", False, 0, 31)
+MAGNET_T_TITLE = "Magnet thermometry (K)"
+MAGNET_T_TRACES = [(s, f"{s}_TI", c, 0) for s, c in MAGNET_T.items()]
+MAGNET_T_AXIS = ("K", False, 0, 10)
+
+
 def magnet_space():
     x, y = 4, 48
-    # Elena Long (2026-11-04): the Magnet button opens the magnet controller
-    w = [card("Magnet Space", x, y, 610, 232, "Magnet", ("Magnet", "genesis_magnet.bob"))]
-    w.append(history_plot("MagnetLevel", "Magnet LHe level (in)", 12, 80, 160, 192, "LEVEL",
-                          [("Magnet LHe", "Magnet_LI", LHE_BLUE, 0)], [("in", False, 0, 31)], 40))
-    w.append(history_plot("MagnetThermometry", "Magnet thermometry (K)", 178, 80, 330, 176, "MAG",
-                          [(s, f"{s}_TI", c, 0) for s, c in MAGNET_T.items()],
-                          [("K", False, 0, 10)], 15))
+    # Level and Thermometry open those plots full size (Elena Long,
+    # 2026-12-08; the magnet controller is the Superconducting Magnet card's
+    # Magnet button, and the header's)
+    w = [card("Magnet Space", x, y, 610, 232, "Magnet",
+              more=tuple((k, v["path"].name, f"Card_Magnet_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Magnet"))]
+    w.append(history_plot("MagnetLevel", MAGNET_LEVEL_TITLE, 12, 80, 160, 192, "LEVEL",
+                          MAGNET_LEVEL_TRACES, [MAGNET_LEVEL_AXIS], 40))
+    w.append(history_plot("MagnetThermometry", MAGNET_T_TITLE, 178, 80, 330, 176, "MAG",
+                          MAGNET_T_TRACES, [MAGNET_T_AXIS], 15))
     w.append(key(196, 258, list(MAGNET_T.items()), 60))
     # magnet LHe level bar: 0-31 inch, alarm at 20", magnet top at 16.5"
     top, h = 100, 136
@@ -470,17 +485,26 @@ FLOW_TRACES = [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SL
 FLOW_AXIS = ("slm", False, 0, 10)
 FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
 
-#: the large views of Fridge Space plots, opened from its header (operator
-#: requests, 2026-12-08): file, title, the plot (key, title, history group,
-#: traces, axis, window in min), the readings now ({history key: PV}),
-#: their unit and (format, precision) as in FRIDGE_READOUTS
+#: the large views of the Fridge and Magnet Space plots, opened from their
+#: card's header (operator requests and Elena Long, 2026-12-08): the card,
+#: file, title, the plot (key, title, history group, traces, axis, window in
+#: min), the readings now ({history key: PV}), their unit and (format,
+#: precision), as the Panopticon shows them
 LARGE_VIEWS = {
-    "Pressures": dict(path=PRESSURES_LARGE, title="Fridge pressures", what="pressures",
+    "Pressures": dict(card="Fridge", path=PRESSURES_LARGE, title="Fridge pressures", what="pressures",
                       plot=("FridgePressuresLarge", PRESSURES_TITLE, "PRESS", PRESSURE_TRACES, PRESSURE_AXIS, 60),
                       now=PRESSURE_NOW, unit="Torr", fmt=(2, 3)),
-    "Flows": dict(path=FLOWS_LARGE, title="Fridge flows", what="flows",
+    "Flows": dict(card="Fridge", path=FLOWS_LARGE, title="Fridge flows", what="flows",
                   plot=("FlowsLarge", FLOWS_TITLE, "FLOW", FLOW_TRACES, FLOW_AXIS, 60),
                   now=FLOW_NOW, unit="slm", fmt=(1, 2)),
+    "Level": dict(card="Magnet", path=MAGNET_LEVEL_LARGE, title="Magnet LHe level", what="LHe level",
+                  plot=("MagnetLevelLarge", MAGNET_LEVEL_TITLE, "LEVEL", MAGNET_LEVEL_TRACES,
+                        MAGNET_LEVEL_AXIS, 40),
+                  now={"Magnet_LI": MAGNET_LEVEL}, unit="in", fmt=(1, 1)),
+    "Thermometry": dict(card="Magnet", path=MAGNET_THERMOMETRY_LARGE, title="Magnet thermometry",
+                        what="thermometry",
+                        plot=("MagnetThermometryLarge", MAGNET_T_TITLE, "MAG", MAGNET_T_TRACES, MAGNET_T_AXIS, 15),
+                        now={f"{s}_TI": thermometer_pv(s) for s in MAGNET_T}, unit="K", fmt=(1, 3)),
 }
 
 
@@ -491,7 +515,8 @@ def fridge_space():
     # header).  In a tab, like every Genesis link; drag the tab out of
     # Phoebus to make it a separate window.
     w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"),
-              more=tuple((k, v["path"].name, f"Card_Fridge_{k}") for k, v in LARGE_VIEWS.items()))]
+              more=tuple((k, v["path"].name, f"Card_Fridge_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Fridge"))]
     w.append(history_plot("Flows", FLOWS_TITLE, 12, 314, 170, 136, "FLOW", FLOW_TRACES, [FLOW_AXIS], 60))
     w.append(key(12, 451, [("Sep.", FLOW_COLOURS["Separator"]), ("Roots L", FLOW_COLOURS["Roots L"]),
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
@@ -1109,8 +1134,8 @@ def _display(name, width, height, widgets) -> str:
 
 
 def build_large(view: str) -> str:
-    """A Fridge Space plot full size, in its own tab (opened by its button in
-    the Panopticon's Fridge Space header).  The same traces, scale and window
+    """A Fridge or Magnet Space plot full size, in its own tab (opened by its
+    button in that card's header on the Panopticon).  The same traces, scale and window
     as the Panopticon's plot, with a legend, bigger fonts and each trace's
     reading now.  Read-only, like the Panopticon."""
     v = LARGE_VIEWS[view]
@@ -1120,7 +1145,7 @@ def build_large(view: str) -> str:
     w = [rect(0, 0, LARGE_W, LARGE_H, WHITE, name="Page"),
          rect(0, 0, LARGE_W, 44, NAVY_DARK, name="Header"),
          label(v["title"], 14, 2, 600, 26, 18, True, WHITE, name="Title"),
-         label(f"The Panopticon's Fridge Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
+         label(f"The Panopticon's {v['card']} Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
                False, WHITE),
          history_plot(key_, title, 10, 54, 1090, LARGE_H - 64, group, traces, [axis], span,
                       font_size=12, title_size=14, line_width=3, legend=True),
