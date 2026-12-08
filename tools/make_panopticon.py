@@ -32,9 +32,9 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
-The Pressures button in the Fridge Space header opens its pressures plot full
-size in its own tab, gui/genesis_panopticon_pressures.bob, also written by
-this script (build_pressures_large).
+The Pressures and Flows buttons in the Fridge Space header open those plots
+full size in their own tabs, gui/genesis_panopticon_pressures.bob and
+gui/genesis_panopticon_flows.bob, also written by this script (build_large).
 
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
 panel is set to (Pump_Unit: mbar, Torr or Pa); the trend-history IOC follows
@@ -58,6 +58,7 @@ W, H = 1900, 915
 #: the large pressures view: fits a maximized Phoebus window on a 1920x1080
 #: monitor, or its own window when the tab is dragged out
 PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
+FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
 LARGE_W, LARGE_H = 1400, 820
 
 CRYO = "UNH:GEN:CRYO"
@@ -461,20 +462,37 @@ PRESSURE_AXIS = ("Torr", True, 1, 1000)
 PRESSURE_NOW = {"Cell_PI": f"{CRYO}:CELL:Cell_PI", "Mano_PI": f"{CRYO}:VAC:LOW:Mano_PI",
                 "Pump_Torr": f"{HIST}:PRESS:Pump_Torr_NOW", "OVC_Torr": f"{HIST}:PRESS:OVC_Torr_NOW"}
 
+#: the Fridge Space flows plot, on the Panopticon and in its large view
+FLOWS_TITLE = "Flows (slm)"
+FLOW_TRACES = [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SLM"),
+                                                       ("Roots L", "LPump_SLM"),
+                                                       ("Roots R", "RPump_SLM"))]
+FLOW_AXIS = ("slm", False, 0, 10)
+FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
+
+#: the large views of Fridge Space plots, opened from its header (operator
+#: requests, 2026-12-08): file, title, the plot (key, title, history group,
+#: traces, axis, window in min), the readings now ({history key: PV}),
+#: their unit and (format, precision) as in FRIDGE_READOUTS
+LARGE_VIEWS = {
+    "Pressures": dict(path=PRESSURES_LARGE, title="Fridge pressures", what="pressures",
+                      plot=("FridgePressuresLarge", PRESSURES_TITLE, "PRESS", PRESSURE_TRACES, PRESSURE_AXIS, 60),
+                      now=PRESSURE_NOW, unit="Torr", fmt=(2, 3)),
+    "Flows": dict(path=FLOWS_LARGE, title="Fridge flows", what="flows",
+                  plot=("FlowsLarge", FLOWS_TITLE, "FLOW", FLOW_TRACES, FLOW_AXIS, 60),
+                  now=FLOW_NOW, unit="slm", fmt=(1, 2)),
+}
+
 
 def fridge_space():
     x, y = 4, 284
-    # Pressures: the pressures plot full size, which is small here (an
-    # operator's request; Elena Long, 2026-12-08: beside Fridge in the header).
-    # In a tab, like every Genesis link; drag the tab out of Phoebus to make
-    # it a separate window.
+    # Pressures and Flows: those plots full size, as they are small here
+    # (operator requests; Elena Long, 2026-12-08: beside Fridge in the
+    # header).  In a tab, like every Genesis link; drag the tab out of
+    # Phoebus to make it a separate window.
     w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"),
-              more=(("Pressures", PRESSURES_LARGE.name, "Card_Fridge_Pressures"),))]
-    w.append(history_plot("Flows", "Flows (slm)", 12, 314, 170, 136, "FLOW",
-                          [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SLM"),
-                                                                    ("Roots L", "LPump_SLM"),
-                                                                    ("Roots R", "RPump_SLM"))],
-                          [("slm", False, 0, 10)], 60))
+              more=tuple((k, v["path"].name, f"Card_Fridge_{k}") for k, v in LARGE_VIEWS.items()))]
+    w.append(history_plot("Flows", FLOWS_TITLE, 12, 314, 170, 136, "FLOW", FLOW_TRACES, [FLOW_AXIS], 60))
     w.append(key(12, 451, [("Sep.", FLOW_COLOURS["Separator"]), ("Roots L", FLOW_COLOURS["Roots L"]),
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
     w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 194, "PRESS",
@@ -1090,30 +1108,36 @@ def _display(name, width, height, widgets) -> str:
             f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
 
 
-def build_pressures_large() -> str:
-    """The Fridge Space pressures plot, full size, in its own tab (opened
-    by the Pressures button in the Panopticon's Fridge Space header).  The same traces, scale and
-    window as the Panopticon's plot, with a legend, bigger fonts and each
-    gauge's reading now.  Read-only, like the Panopticon."""
+def build_large(view: str) -> str:
+    """A Fridge Space plot full size, in its own tab (opened by its button in
+    the Panopticon's Fridge Space header).  The same traces, scale and window
+    as the Panopticon's plot, with a legend, bigger fonts and each trace's
+    reading now.  Read-only, like the Panopticon."""
+    v = LARGE_VIEWS[view]
+    key_, title, group, traces, axis, span = v["plot"]
+    fmt, prec = v["fmt"]
     _n[0] = 0
     w = [rect(0, 0, LARGE_W, LARGE_H, WHITE, name="Page"),
          rect(0, 0, LARGE_W, 44, NAVY_DARK, name="Header"),
-         label("Fridge pressures", 14, 2, 600, 26, 18, True, WHITE, name="Title"),
-         label("The Panopticon's Fridge Space pressures plot, full size (read-only)", 15, 26, 900, 16, 9,
+         label(v["title"], 14, 2, 600, 26, 18, True, WHITE, name="Title"),
+         label(f"The Panopticon's Fridge Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
                False, WHITE),
-         history_plot("FridgePressuresLarge", PRESSURES_TITLE, 10, 54, 1090, LARGE_H - 64, "PRESS",
-                      PRESSURE_TRACES, [PRESSURE_AXIS], 60, font_size=12, title_size=14, line_width=3,
-                      legend=True),
+         history_plot(key_, title, 10, 54, 1090, LARGE_H - 64, group, traces, [axis], span,
+                      font_size=12, title_size=14, line_width=3, legend=True),
          label("Now", 1112, 54, 278, 24, 14, True, NAVY)]
-    for i, (name, k, rgb, _axis) in enumerate(PRESSURE_TRACES):
+    for i, (name, k, rgb, _axis) in enumerate(traces):
         y = 88 + i * 72
         w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
-        w.append(label(f"{name} (Torr)", 1136, y, 254, 24, 13, True, rgb))
-        w.append(update(PRESSURE_NOW[k], 1112, y + 26, 278, 36, 18, True, fmt=2, prec=3, name=f"Now_{k}"))
+        w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
+        w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
     w.append(label("Time is in minutes before now (0 = newest). The plot opens on the last hour, like the "
                    "Panopticon; the trend history keeps 6 h. Zoom and pan with the plot's toolbar.",
                    1112, 392, 278, 110, 11, False, MUTED, wrap=True, valign=0))
-    return _display("Genesis Panopticon - Fridge pressures", LARGE_W, LARGE_H, w)
+    return _display(f"Genesis Panopticon - {v['title']}", LARGE_W, LARGE_H, w)
+
+
+def build_pressures_large() -> str:
+    return build_large("Pressures")
 
 
 def build() -> str:
@@ -1126,7 +1150,8 @@ def build() -> str:
 
 
 def main():
-    for path, text in ((OUT, build()), (PRESSURES_LARGE, build_pressures_large())):
+    outputs = [(OUT, build())] + [(v["path"], build_large(k)) for k, v in LARGE_VIEWS.items()]
+    for path, text in outputs:
         path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {path}")
 

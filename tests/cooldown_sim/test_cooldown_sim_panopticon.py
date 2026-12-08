@@ -12,6 +12,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
 import yaml
 
 from cooldown_sim import phoebus, pvlist
@@ -20,6 +21,7 @@ from cooldown_sim.testing import softioc_stub
 ROOT = Path(__file__).resolve().parents[2]
 BOB = ROOT / "gui" / "genesis_panopticon.bob"
 LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
+FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
 HIST_SETTINGS = ROOT / "configs" / "target_physical" / "trend_history" / "settings.yaml"
 
 #: Genesis IOC profiles whose records the screen may show
@@ -680,52 +682,70 @@ def _box(w):
     return tuple(int(w.findtext(k)) for k in ("x", "y", "width", "height"))
 
 
-def test_large_pressures_view_opens_from_the_fridge_header():
-    """An operator's request (2026-12-08): the pressures plot is too small to
-    read.  Pressures, right of Fridge in the Fridge Space header (Elena Long),
-    opens it full size (in a tab, like every Genesis link:
-    tests/test_genesis_gui_navigation.py)."""
+#: the large views: header button -> (file, its plot, the Panopticon's plot)
+LARGE_VIEWS = {"Pressures": (LARGE, "Trend_FridgePressuresLarge", "Trend_FridgePressures"),
+               "Flows": (FLOWS_LARGE, "Trend_FlowsLarge", "Trend_Flows")}
+
+
+def test_large_views_open_from_the_fridge_header():
+    """Operator requests (2026-12-08): the pressures and flows plots are too
+    small to read.  Pressures, then Flows, right of Fridge in the Fridge Space
+    header (Elena Long), open them full size (in a tab, like every Genesis
+    link: tests/test_genesis_gui_navigation.py)."""
     widgets = _by_name()
-    btn, fridge, head = (widgets[n] for n in ("Card_Fridge_Pressures", "Card_Fridge_Link", "Card_Fridge_Header"))
-    assert btn.findtext("text") == "Pressures"
-    (action,) = btn.iter("action")
-    assert (action.findtext("file"), action.findtext("target")) == (LARGE.name, "tab")
-    bx, by, bw, bh = _box(btn)
-    fx, fy, fw, fh = _box(fridge)
-    hx, hy, hw, hh = _box(head)
-    # both in the header band, Pressures right of Fridge, the row ending at the card's edge
-    for x, y, w, h in ((bx, by, bw, bh), (fx, fy, fw, fh)):
-        assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh
-    assert fx + fw < bx and bx + bw == hx + hw - 4 and by == fy
-    assert "Open_PressuresLarge" not in widgets      # no button under the plot any more
+    head = _box(widgets["Card_Fridge_Header"])
+    row = [widgets["Card_Fridge_Link"]] + [widgets[f"Card_Fridge_{k}"] for k in LARGE_VIEWS]
+    assert [b.findtext("text") for b in row] == ["Fridge", *LARGE_VIEWS]
+    for btn, (path, _, _) in zip(row[1:], LARGE_VIEWS.values()):
+        (action,) = btn.iter("action")
+        assert (action.findtext("file"), action.findtext("target")) == (path.name, "tab")
+    boxes = [_box(b) for b in row]
+    hx, hy, hw, hh = head
+    for x, y, w, h in boxes:                     # all in the header band, on one row
+        assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh and y == boxes[0][1]
+    for (x0, _, w0, _), (x1, _, _, _) in zip(boxes, boxes[1:]):
+        assert x0 + w0 < x1                      # left to right, not overlapping
+    assert boxes[-1][0] + boxes[-1][2] == hx + hw - 4
+    assert "Open_PressuresLarge" not in widgets   # no button under the plot any more
 
 
-def test_large_pressures_view_matches_the_panopticon_plot():
-    root = ET.parse(LARGE).getroot()
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_matches_the_panopticon_plot(view):
+    path, big_name, small_name = LARGE_VIEWS[view]
+    root = ET.parse(path).getroot()
     widgets = {w.findtext("name"): w for w in root.findall("widget")}
-    big, small = widgets["Trend_FridgePressuresLarge"], _by_name()["Trend_FridgePressures"]
+    big, small = widgets[big_name], _by_name()[small_name]
     # the same traces, colours, scale and window; bigger, with a legend
     def traces(w):
         return [(t.findtext("name"), t.findtext("x_pv"), t.findtext("y_pv"), ET.tostring(t.find("color")))
                 for t in w.iter("trace")]
-    assert traces(big) == traces(small) and len(traces(big)) == 4
-    for path in ("y_axes/y_axis/log_scale", "y_axes/y_axis/autoscale", "y_axes/y_axis/minimum",
-                 "y_axes/y_axis/maximum", "y_axes/y_axis/title", "x_axis/minimum", "x_axis/maximum",
-                 "x_axis/title", "title"):
-        assert big.findtext(path) == small.findtext(path), path
+    assert traces(big) == traces(small) and len(traces(big)) >= 3
+    for p in ("y_axes/y_axis/log_scale", "y_axes/y_axis/autoscale", "y_axes/y_axis/minimum",
+              "y_axes/y_axis/maximum", "y_axes/y_axis/title", "x_axis/minimum", "x_axis/maximum",
+              "x_axis/title", "title"):
+        assert big.findtext(p) == small.findtext(p), p
     assert big.findtext("show_legend") == "true" and big.findtext("show_toolbar") == "true"
     assert int(big.findtext("width")) > 5 * int(small.findtext("width"))
     assert int(big.findtext("height")) > 3 * int(small.findtext("height"))
-    # each gauge's reading now: the Panopticon's own readouts, in scientific notation
+    # one reading now per trace: the Panopticon's own readouts
     now = {n: w.findtext("pv_name") for n, w in widgets.items() if n.startswith("Now_")}
     panopticon_pvs = {w.findtext("pv_name") for w in _widgets() if w.get("type") == "textupdate"}
-    assert len(now) == 4 and set(now.values()) <= panopticon_pvs
-    assert {widgets[n].findtext("format") for n in now} == {"2"}
+    assert len(now) == len(traces(big)) and set(now.values()) <= panopticon_pvs
+    # each reading is the current value of its trace's source
+    sources = history_pvs()
+    for t in big.iter("trace"):
+        k = t.findtext("y_pv").rsplit(":", 1)[-1]
+        pv = now[f"Now_{k}"].removeprefix("ca://")
+        assert pv == sources[t.findtext("y_pv").removeprefix("ca://")] or pv.endswith(f"{k}_NOW"), (k, pv)
 
 
-def test_large_pressures_view_is_read_only_served_and_fits():
-    text = LARGE.read_text(encoding="utf-8")
-    root = ET.parse(LARGE).getroot()
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_is_current_read_only_served_and_fits(view):
+    path = LARGE_VIEWS[view][0]
+    gen = _generator()
+    text = path.read_text(encoding="utf-8")
+    assert text == gen.build_large(view), "regenerate: python tools/make_panopticon.py"
+    root = ET.parse(path).getroot()
     pvs = set(re.findall(r"ca://([A-Za-z0-9:_]+)", text))
     assert pvs and not pvs - served_pvs(), sorted(pvs - served_pvs())
     names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
