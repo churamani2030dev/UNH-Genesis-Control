@@ -680,26 +680,24 @@ def _box(w):
     return tuple(int(w.findtext(k)) for k in ("x", "y", "width", "height"))
 
 
-def test_large_pressures_view_opens_from_under_the_plot():
+def test_large_pressures_view_opens_from_the_fridge_header():
     """An operator's request (2026-12-08): the pressures plot is too small to
-    read, so a button right under it opens it full size (in a tab, like every
-    Genesis link: tests/test_genesis_gui_navigation.py)."""
+    read.  Pressures, right of Fridge in the Fridge Space header (Elena Long),
+    opens it full size (in a tab, like every Genesis link:
+    tests/test_genesis_gui_navigation.py)."""
     widgets = _by_name()
-    btn, plot, card = widgets["Open_PressuresLarge"], widgets["Trend_FridgePressures"], widgets["Card_Fridge"]
+    btn, fridge, head = (widgets[n] for n in ("Card_Fridge_Pressures", "Card_Fridge_Link", "Card_Fridge_Header"))
+    assert btn.findtext("text") == "Pressures"
     (action,) = btn.iter("action")
     assert (action.findtext("file"), action.findtext("target")) == (LARGE.name, "tab")
     bx, by, bw, bh = _box(btn)
-    px, py, pw, ph = _box(plot)
-    cx, cy, cw, ch = _box(card)
-    # under the plot (below its colour key), as wide as it, inside the Fridge card
-    assert (bx, bw) == (px, pw) and py + ph < by <= py + ph + 40
-    assert cx <= bx and bx + bw <= cx + cw and cy <= by and by + bh <= cy + ch
-    # nothing else overlaps the button
-    for name, w in widgets.items():
-        if name in ("Open_PressuresLarge", "Card_Fridge", "Page") or w.get("type") == "polyline":
-            continue
-        x, y, ww, hh = _box(w)
-        assert x + ww <= bx or bx + bw <= x or y + hh <= by or by + bh <= y, name
+    fx, fy, fw, fh = _box(fridge)
+    hx, hy, hw, hh = _box(head)
+    # both in the header band, Pressures right of Fridge, the row ending at the card's edge
+    for x, y, w, h in ((bx, by, bw, bh), (fx, fy, fw, fh)):
+        assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh
+    assert fx + fw < bx and bx + bw == hx + hw - 4 and by == fy
+    assert "Open_PressuresLarge" not in widgets      # no button under the plot any more
 
 
 def test_large_pressures_view_matches_the_panopticon_plot():

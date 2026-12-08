@@ -32,7 +32,7 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
-The button under the Fridge Space pressures plot opens the same plot full
+The Pressures button in the Fridge Space header opens its pressures plot full
 size in its own tab, gui/genesis_panopticon_pressures.bob, also written by
 this script (build_pressures_large).
 
@@ -229,15 +229,19 @@ def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
             f"<text>{escape(text)}</text></widget>")
 
 
-def card(title, x, y, w, h, key, link=None):
-    """A titled card; link = (button text, .bob) adds a button in its header."""
+def card(title, x, y, w, h, key, link=None, more=()):
+    """A titled card; link = (button text, .bob) adds a button in its header.
+    more = ((text, .bob, widget name), ...): further header buttons, to the
+    right of link's, in that order; the row ends at the card's right edge."""
     out = (rect(x, y, w, h, CARD, CARD_HEADER, name=f"Card_{key}")
            + rect(x, y, w, 26, CARD_HEADER, name=f"Card_{key}_Header")
            + label(title, x + 8, y + 1, w - 16, 24, 13, True, NAVY, name=f"Card_{key}_Title"))
-    if link:
-        text, bob = link
+    buttons = ([(link[0], link[1], f"Card_{key}_Link")] if link else []) + list(more)
+    right = x + w - 4
+    for text, bob, name in reversed(buttons):
         bw = 20 + 8 * len(text)
-        out += open_button(text, bob, x + w - bw - 4, y + 2, bw, 22, name=f"Card_{key}_Link")
+        out += open_button(text, bob, right - bw, y + 2, bw, 22, name=name)
+        right -= bw + 4
     return out
 
 
@@ -460,7 +464,12 @@ PRESSURE_NOW = {"Cell_PI": f"{CRYO}:CELL:Cell_PI", "Mano_PI": f"{CRYO}:VAC:LOW:M
 
 def fridge_space():
     x, y = 4, 284
-    w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"))]
+    # Pressures: the pressures plot full size, which is small here (an
+    # operator's request; Elena Long, 2026-12-08: beside Fridge in the header).
+    # In a tab, like every Genesis link; drag the tab out of Phoebus to make
+    # it a separate window.
+    w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"),
+              more=(("Pressures", PRESSURES_LARGE.name, "Card_Fridge_Pressures"),))]
     w.append(history_plot("Flows", "Flows (slm)", 12, 314, 170, 136, "FLOW",
                           [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SLM"),
                                                                     ("Roots L", "LPump_SLM"),
@@ -468,15 +477,10 @@ def fridge_space():
                           [("slm", False, 0, 10)], 60))
     w.append(key(12, 451, [("Sep.", FLOW_COLOURS["Separator"]), ("Roots L", FLOW_COLOURS["Roots L"]),
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
-    w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 170, "PRESS",
+    w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 194, "PRESS",
                           PRESSURE_TRACES, [PRESSURE_AXIS], 60))
-    w.append(key(12, 642, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
-    w.append(key(12, 655, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
-    # the plot is small here: open it full size (an operator's request,
-    # 2026-12-08).  In a tab, like every Genesis link; drag the tab out of
-    # Phoebus to make it a separate window.
-    w.append(open_button("Larger pressures plot", PRESSURES_LARGE.name, 12, 671, 170, 21,
-                         name="Open_PressuresLarge"))
+    w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
+    w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
     w.append(history_plot("FridgeThermometry", "Fridge thermometry (K)", 188, 314, 282, 224, "FRIDGE",
                           [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
@@ -1088,7 +1092,7 @@ def _display(name, width, height, widgets) -> str:
 
 def build_pressures_large() -> str:
     """The Fridge Space pressures plot, full size, in its own tab (opened
-    from the button under the Panopticon's plot).  The same traces, scale and
+    by the Pressures button in the Panopticon's Fridge Space header).  The same traces, scale and
     window as the Panopticon's plot, with a legend, bigger fonts and each
     gauge's reading now.  Read-only, like the Panopticon."""
     _n[0] = 0

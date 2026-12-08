@@ -66,8 +66,8 @@ the session.
   tool. Trends come from the trend-history IOC (`UNH:GEN:HIST`), so they are
   full as soon as the screen opens; their x axes are minutes (or hours) back
   from now.
-* **Larger pressures plot:** the button under the Fridge Space pressures plot
-  opens it full size in a new tab (`genesis_panopticon_pressures.bob`), with
+* **Larger pressures plot:** **Pressures**, in the Fridge Space header,
+  opens the pressures plot full size in a new tab (`genesis_panopticon_pressures.bob`), with
   a legend and each gauge's reading now. To pop it out, drag the tab out of
   the Phoebus window (for example onto another monitor); the same toolbar
   zooms it.
