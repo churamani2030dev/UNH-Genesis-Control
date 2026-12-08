@@ -48,13 +48,14 @@ asymmetry is weak, and the sign of a small P is less certain.
 
 ## Separate estimator window (Genesis untouched)
 
-To keep Genesis and its online fit exactly as they are, run plain Genesis (`python3 -m online_fitter.run --mode equilibrium`)
-and show the estimators in their own window:
+The estimators get every sweep straight from PyNMR (8780), so they run with or without Genesis and its online fit.
+Show them in their own window:
 ```
 python3 estimator_gui.py --out ~/cooldown_data
 ```
 It only reads the listener's result streams (AI-peak 8793, V4.5.1-peak 8792) and never connects to Genesis (8777/8778).
-It shows P vs time with +-1 sigma_pp error bars, the live P +- sigma readouts, AI minus V4, and the listener status.
+It shows the live AI and V4.5.1 readouts (P +- sigma_pp %), P vs time with +-1 sigma_pp error bars, and one plain status line
+(Live / waiting for PyNMR / sweep range too narrow / no polarization signal yet).
 With `--out` it first loads the last `--days` (default 3) of daily CSVs, so a restart keeps the history.
 
 ## Show them in the Genesis GUI
