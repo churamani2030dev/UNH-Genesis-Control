@@ -405,3 +405,98 @@ def test_a_copy_outside_genesis_needs_a_data_root(tmp_path):
     result = subprocess.run([sys.executable, str(target/'run.py'), 'magnet', 'list'], cwd=tmp_path,
                             capture_output=True, text=True, env=env)
     assert result.returncode != 0 and 'data_root: genesis needs' in result.stderr + result.stdout
+
+
+# ---------------------------------------------------------------------------
+# archive_2 never overwrites, truncates or deletes recorded data (Elena Long,
+# 2026-12-08: "I would like it kept true").  It shares the Genesis data folder,
+# so these guard everything else there as well as its own recordings.
+
+def test_each_writer_gets_a_new_file_and_leaves_others_alone(module, tmp_path):
+    writers = module('tools.writers')
+    first = writers.CSVWriter(tmp_path, 'magnet', ['A'])
+    first.append({'A': 1.0})
+    second = writers.CSVWriter(tmp_path, 'magnet', ['A'])      # same folder, same moment
+    second.append({'A': 2.0})
+    burns = [writers.JSONLWriter(tmp_path, 'ssrf_burns') for _ in range(2)]
+    for b in burns:
+        b.append({'n': 1})
+    for w in (first, second, *burns):
+        w.close()
+    paths = {first.path, second.path, *(b.path for b in burns)}
+    assert len(paths) == 4 and all(p.parent == tmp_path for p in paths)
+    assert first.path.read_text().splitlines()[1].endswith(',1.0')    # the first file kept its row
+    assert second.path.read_text().splitlines()[1].endswith(',2.0')
+
+
+def test_a_name_collision_refuses_instead_of_overwriting(module, tmp_path, monkeypatch):
+    writers = module('tools.writers')
+    existing = tmp_path / 'magnet_taken.csv'
+    existing.write_text('recorded data\n')
+    jsonl = tmp_path / 'ssrf_burns_taken.jsonl'
+    jsonl.write_text('{"recorded":1}\n')
+    monkeypatch.setattr(writers, 'new_file', lambda d, label, ext: existing if ext == 'csv' else jsonl)
+    with pytest.raises(FileExistsError):
+        writers.CSVWriter(tmp_path, 'magnet', ['A'])
+    with pytest.raises(FileExistsError):
+        writers.JSONLWriter(tmp_path, 'ssrf_burns')
+    assert existing.read_text() == 'recorded data\n' and jsonl.read_text() == '{"recorded":1}\n'
+
+
+#: the only places archive_2's code may write a file other than by appending
+#: or creating it new: (file, what), each checked to be its own non-data file
+ALLOWED_WRITES = {
+    ('gui/build_displays.py', "(ROOT/'gui/phoebus.properties').write_text("),     # generated GUI settings
+    ('tools/lifecycle.py', 'temporary.write_text('),                              # .runtime/recorder.tmp
+    ('tools/lifecycle.py', 'temporary.replace(self.state)'),                      # -> .runtime/recorder.json
+    ('tools/lifecycle.py', 'self.state.unlink('),                                 # removed at stop
+}
+
+
+def test_no_code_path_overwrites_truncates_or_deletes_files():
+    import re
+    opens = re.compile(r"""\.open\(\s*(['"])([^'"]*)\1|open\([^)]*?,\s*(['"])([^'"]*)\3""")
+    risky = re.compile(r"write_text\(|write_bytes\(|\.unlink\(|rmtree\(|os\.remove\(|os\.unlink\(|"
+                       r"\.truncate\(|shutil\.move\(|os\.rename\(|os\.replace\(|\.rename\(|"
+                       r"[A-Za-z_]\.replace\(\s*self\.|np\.save|savez")
+    found = set()
+    for path in sorted(ROOT.rglob('*.py')):
+        rel = path.relative_to(ROOT).as_posix()
+        if rel.startswith('tests/'):
+            continue
+        text = path.read_text(encoding='utf-8')
+        # file modes: read, append ('a', 'a+') or exclusive create ('x') only
+        for m in opens.finditer(text):
+            mode = m.group(2) if m.group(2) is not None else m.group(4)
+            assert mode in ('r', 'rb', 'a', 'a+', 'x', 'xb'), (rel, m.group(0))
+        for m in risky.finditer(text):
+            line = text[text.rfind('\n', 0, m.start()) + 1:text.find('\n', m.end())].strip()
+            hits = [a for f, a in ALLOWED_WRITES if f == rel and a.replace(' ', '') in line.replace(' ', '')]
+            assert hits, (rel, line)
+            found.add((rel, hits[0]))
+    assert found == ALLOWED_WRITES        # the allowed ones are still the only ones
+
+
+def test_lifecycle_only_replaces_its_own_runtime_marker(module, tmp_path):
+    lifecycle = module('tools.lifecycle')
+    lease = lifecycle.Lease(tmp_path / 'magnet')
+    lease.ready()
+    runtime = tmp_path / 'magnet' / '.runtime'
+    assert lease.state == runtime / 'recorder.json' and lease.state.exists()
+    lease.close()
+    assert not lease.state.exists() and (runtime / 'recorder.lock').exists()
+
+
+def test_archive_2_folders_never_share_a_name_with_genesis(module, tmp_path, monkeypatch):
+    """Whatever Genesis creates at the top of its data folder, archive_2's
+    subsystem folders and its GUI log are different names."""
+    cfg = module('tools.config')
+    monkeypatch.setenv('GENESIS_DATA_ROOT', str(tmp_path))
+    from archive.data_paths import ensure_data_directories
+    ensure_data_directories()
+    genesis = {p.name for p in tmp_path.iterdir()}
+    assert genesis >= {'archive', 'logs', 'runtime'}
+    for name in cfg.SUBSYSTEMS:
+        out = cfg.load(name)['output']
+        assert out.parent == tmp_path.resolve() and out.name not in genesis
+    assert 'archive_gui.log' not in genesis
