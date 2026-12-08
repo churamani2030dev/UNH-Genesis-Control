@@ -21,10 +21,11 @@ stop_pid() {
   fi
   rm -f "$f"
 }
-stop_pid "$OUT/window.pid"; echo "Estimator window closed."
+byhand() { pgrep -f "$1 $OUT( |\$)" 2>/dev/null | grep -vx -e $$ -e $PPID; }
+stop_pid "$OUT/window.pid"; kill $(byhand "estimator_gui.py --out") 2>/dev/null; echo "Estimator window closed."
 [ $ONLYWIN = 1 ] && exit 0
 stop_pid "$OUT/estimators.pid"
-for pid in $(pgrep -f "peak_listener.py --out $OUT" 2>/dev/null); do kill "$pid" 2>/dev/null; done
+kill $(byhand run_cooldown.sh) $(byhand "peak_listener.py --out") 2>/dev/null
 sleep 2
-for pid in $(pgrep -f "peak_listener.py --out $OUT" 2>/dev/null); do kill -9 "$pid" 2>/dev/null; done
+kill -9 $(byhand run_cooldown.sh) $(byhand "peak_listener.py --out") 2>/dev/null
 echo "Estimators stopped. Saved results are in $OUT"

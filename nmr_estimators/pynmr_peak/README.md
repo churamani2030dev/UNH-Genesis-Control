@@ -48,7 +48,7 @@ asymmetry is weak, and the sign of a small P is less certain.
 
 ## Shift takers: start, check, stop
 
-See `SHIFT_GUIDE.pdf`. In short:
+See `SHIFT_GUIDE.pdf` (daily use) and `DAQ_COMMANDS.pdf` (all commands, first-time setup on the DAQ computer). In short:
 ```
 bash start_estimators.sh            # estimators in the background (auto-restart) + the window; safe to run twice
 bash status_estimators.sh           # running?, PyNMR sending?, latest AI and V4.5.1 P +- sigma

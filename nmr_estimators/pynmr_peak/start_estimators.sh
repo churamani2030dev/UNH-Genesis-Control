@@ -19,6 +19,7 @@ fi
 mkdir -p "$OUT"
 DETACH=nohup; command -v setsid >/dev/null && DETACH="nohup setsid"
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+byhand() { pgrep -f "$1 $OUT( |\$)" 2>/dev/null | grep -vx -e $$ -e $PPID; }
 listening() {
   if command -v ss >/dev/null; then ss -ltn 2>/dev/null | grep -q ':8780 '; else lsof -ti tcp:8780 -sTCP:LISTEN >/dev/null 2>&1; fi
 }
@@ -26,6 +27,11 @@ listening() {
 if alive "$OUT/estimators.pid"; then
   echo "Estimators already running (material in use: see $OUT/estimators.material)."
 else
+  OLD=$(byhand run_cooldown.sh; byhand "peak_listener.py --out")
+  if [ -n "$OLD" ]; then
+    echo "Stopping estimators that were started by hand in another terminal."
+    kill $OLD 2>/dev/null; sleep 3; kill -9 $OLD 2>/dev/null; sleep 1
+  fi
   echo "$MAT" > "$OUT/estimators.material"
   $DETACH bash "$HERE/run_cooldown.sh" "$OUT" --material "$MAT" >> "$OUT/cooldown.out" 2>&1 < /dev/null &
   echo $! > "$OUT/estimators.pid"
@@ -36,6 +42,8 @@ else
 fi
 
 if [ $WIN = 1 ]; then
+  GUI=$(byhand "estimator_gui.py --out" | head -1)
+  [ -n "$GUI" ] && ! alive "$OUT/window.pid" && echo "$GUI" > "$OUT/window.pid"
   if alive "$OUT/window.pid"; then echo "Estimator window already open."
   else
     $DETACH python3 "$HERE/estimator_gui.py" --out "$OUT" >> "$OUT/window.out" 2>&1 < /dev/null &
