@@ -422,6 +422,8 @@
     <items>
       <item>UNH:GEN:CRYO:ALARM:Alarm_Count</item>
       <item>UNH:GEN:CRYO:CELL:Cell_PI</item>
+      <item>UNH:GEN:CRYO:CELL:Cell_VapPhase</item>
+      <item>UNH:GEN:CRYO:CELL:Cell_VapT</item>
       <item>UNH:GEN:CRYO:COLDBOARD:Coldboard_VI</item>
       <item>UNH:GEN:CRYO:FIELD:Fringe_Field</item>
       <item>UNH:GEN:CRYO:FIELD:Fringe_FieldT</item>

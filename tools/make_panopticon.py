@@ -465,7 +465,7 @@ def magnet_space():
 #: live entries carry (format, precision): 1 = decimal, 2 = exponential
 FRIDGE_READOUTS = (
     ("live", FRIDGE_LEVEL, "Fridge LHe (in)", (1, 1)),
-    ("live", f"{CRYO}:VAC:LOW:Mano_VapT", "Vapor-press. T (K)", (1, 3)),
+    ("vapor", None, "Vapor-press. T (K)", None),
     ("live", f"{CRYO}:CELL:Cell_PI", "Mano. Hi (Torr)", (2, 3)),
     ("live", f"{CRYO}:VAC:LOW:Mano_PI", "Mano. Lo (Torr)", (2, 3)),
     ("live", f"{HIST}:PRESS:Pump_Torr_NOW", "Roots top (Torr)", (2, 3)),
@@ -588,6 +588,8 @@ def fridge_space():
             fmt, prec = what
             w.append(field(caption, ref, 476, yy, 132, 10, prec=prec, fmt=fmt,
                            units=not ref.startswith("="), compact=True))
+        elif kind == "vapor":
+            w.append(vapor_readout(caption, 476, yy, 132))
         else:
             w.append(placeholder(ref, caption, 476, yy, 132, what, compact=True))
     return w
@@ -898,24 +900,87 @@ def lhe_fill(axis_x, lo_in, hi_in, half, name):
     return xml.replace("</widget>", f"<visible>false</visible>{rules}</widget>")
 
 
+#: Where the vapour-pressure temperature switches gauges: Manometer-Hi above,
+#: Manometer-Lo below, as the old DAQ did.  Must equal
+#: genesis_common.its90_helium.SWITCH_TORR (tests/test_vapor_pressure_choice.py).
+VAPOR_SWITCH_TORR = 5.0
+
+#: the vapour-pressure PVs every script that uses the temperature reads, in order
+VAPOR_PVS = (f"{CRYO}:CELL:Cell_PI", f"{CRYO}:CELL:Cell_VapT", f"{CRYO}:VAC:LOW:Mano_VapT")
+
+#: its90_helium.choose_vapor, in the Jython the Phoebus scripts run (they
+#: cannot import Genesis).  tests/test_vapor_pressure_choice.py runs this text
+#: against choose_vapor so the two can't drift apart.
+VAPOR_RULE_PY = """
+# Which gauge gives the vapour-pressure temperature (Ells, 2026-12-08):
+# Manometer-Hi above SWITCH Torr, as the old DAQ did, Manometer-Lo below;
+# if that gauge has no temperature, the other one; else none.
+def _finite(v):
+    return v is not None and not math.isnan(v) and not math.isinf(v)
+def choose_vapor(hi_torr, hi_kelvin, lo_kelvin):
+    if _finite(hi_torr) and hi_torr > SWITCH:
+        order = (("Hi", hi_kelvin), ("Lo", lo_kelvin))
+    else:
+        order = (("Lo", lo_kelvin), ("Hi", hi_kelvin))
+    for source, kelvin in order:
+        if _finite(kelvin):
+            return kelvin, source
+    return float("nan"), ""
+def read_double(pv):
+    try:
+        return PVUtil.getDouble(pv)
+    except Exception:
+        return float("nan")
+""".replace("SWITCH", repr(VAPOR_SWITCH_TORR))
+
+VAPOR_READOUT_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil
+import math
+RULE
+kelvin, source = choose_vapor(read_double(pvs[0]), read_double(pvs[1]), read_double(pvs[2]))
+if source:
+    widget.setPropertyValue("text", "%.3f K (%s)" % (kelvin, source))
+else:
+    widget.setPropertyValue("text", "no reading")
+""".replace("RULE", VAPOR_RULE_PY)
+
+
+def scripted(xml, script, pvs, check_connections=False):
+    """Attach an embedded script to a widget.  check_connections=False runs it
+    even while one of its PVs is disconnected (each read is guarded), so one
+    absent gauge doesn't blank a reading another gauge can give."""
+    from xml.sax.saxutils import escape as esc
+    check = '' if check_connections else ' check_connections="false"'
+    names = "".join(f'<pv_name trigger="true">ca://{pv}</pv_name>' for pv in pvs)
+    return xml.replace("</widget>", f'<scripts><script file="EmbeddedPy"{check}>'
+                                    f"<text>{esc(script)}</text>{names}</script></scripts></widget>")
+
+
+def vapor_readout(caption, x, y, w):
+    """The vapour-pressure temperature, from whichever manometer is in range
+    (its90_helium.choose_vapor), with the gauge it came from: "2.446 K (Hi)"."""
+    tip = (f"He-4 vapour-pressure temperature (ITS-90). From Manometer-Hi above "
+           f"{VAPOR_SWITCH_TORR:g} Torr and Manometer-Lo below, as the old DAQ did; "
+           "if that gauge has no reading, from the other one.")
+    value = label("no reading", x, y + 13, w, 20, 10, True, TEXT, WHITE, tooltip=tip, name="VaporTemp_Value")
+    return label(caption, x, y, w, 13, 9, False, MUTED) + scripted(value, VAPOR_READOUT_SCRIPT, VAPOR_PVS)
+
+
 FRIDGE_FILL_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil, ScriptUtil
 import math
 # Elena Long (2026-11-04): the fridge LHe fill reaches the highest covered
-# thermometer -- one within COVERED of the vapour-pressure temperature (pv0),
-# or, above Manometer-Lo's range, of the coldest bath reading
+# thermometer -- one within COVERED of the vapour-pressure temperature
+# (Manometer-Hi or -Lo, pvs 0-2: choose_vapor), or, with neither, of the
+# coldest bath reading
 names = NAMES
 ys = YS
 temps = []
 for i in range(len(names)):
     try:
-        temps.append(PVUtil.getDouble(pvs[i + 1]))
+        temps.append(PVUtil.getDouble(pvs[i + 3]))
     except Exception:
         temps.append(float("nan"))
 good = [t for t in temps if not math.isnan(t) and 0.5 < t < 5.5]
-try:
-    ref = PVUtil.getDouble(pvs[0])
-except Exception:
-    ref = float("nan")
+ref = choose_vapor(read_double(pvs[0]), read_double(pvs[1]), read_double(pvs[2]))[0]
 if math.isnan(ref) or not 0.5 < ref < 5.5:
     ref = min(good) if good else float("nan")
 covered = [ys[i] for i in range(len(names))
@@ -948,9 +1013,13 @@ def fridge_fill(can_box, nose_box, marks):
               .replace("COVERED", repr(COVERED_K)).replace("MARGIN", "6")
               .replace("CAN_TOP", str(int(can_box[1]))).replace("CAN_BOTTOM", str(int(can_box[3])))
               .replace("NOSE_TOP", str(int(nose_box[1]))).replace("NOSE_BOTTOM", str(int(nose_box[3]))))
-    pvs = [f'<pv_name trigger="true">ca://{CRYO}:VAC:LOW:Mano_VapT</pv_name>']
+    # the rule goes in after the substitutions above, so they can't touch it
+    script = script.replace("import math\n", "import math\n" + VAPOR_RULE_PY, 1)
+    pvs = [f'<pv_name trigger="true">ca://{pv}</pv_name>' for pv in VAPOR_PVS]
     pvs += [f'<pv_name trigger="true">ca://{thermometer_pv(s)}</pv_name>' for s in names]
-    scripts = f'<scripts><script file="EmbeddedPy"><text>{esc(script)}</text>{"".join(pvs)}</script></scripts>'
+    # runs with a gauge or thermometer disconnected: every read is guarded
+    scripts = (f'<scripts><script file="EmbeddedPy" check_connections="false"><text>{esc(script)}</text>'
+               f'{"".join(pvs)}</script></scripts>')
     can = rect(int(can_box[0]) + 1, int(can_box[1]) + 1, int(can_box[2] - can_box[0]) - 2,
                int(can_box[3] - can_box[1]) - 2, FRIDGE_LHE_FILL, name="Fridge_LHe_Fill",
                tooltip="Fridge LHe: up to the highest thermometer reading the vapour-pressure temperature")

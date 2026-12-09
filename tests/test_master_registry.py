@@ -12,14 +12,14 @@ def test_complete_configured_registry():
     registry, report = build_registry()
 
     assert report["counts"] == {
-        "Cryo": 168,
+        "Cryo": 171,  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
         "ssRF": 97,
         "Microwave": 124,           # + 7 Expert-mode supervisor records
         "Magnet": 67,           # magnet_ioc (+ RESOLUTION; + NMR target, fringe fit 2026-11-06)
     }
 
-    assert len(registry) == 456
-    assert report["total"] == 456
+    assert len(registry) == 459  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
+    assert report["total"] == 459  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
 
     assert all(
         data["transport"] == "unverified"
@@ -89,7 +89,7 @@ def test_genuinely_undefined_archive_reference_reported(monkeypatch):
 
     registry, report = module.build_registry()
 
-    assert len(registry) == 456
+    assert len(registry) == 459  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
     assert report["invalid_archive_references"] == [{
         "ioc": "mw_supervisor",
         "record": "UNVERIFIED_ARCHIVE_RECORD",
