@@ -3,9 +3,10 @@
 # keeps the originals; nothing is ever deleted).
 #
 #   stop.sh                      # microwaves, Phoebus, fitter, magnet, trend history, archiver, cryo
-#   stop.sh --cryo-readonly-kill # if Utsav's cryo stop refuses because the cold-board output is ON:
-#                                # stop the read-only cryo IOCs directly (Genesis never writes the
-#                                # cold board, so its output is unchanged)
+#   stop.sh --cryo-readonly-kill # if the cryo stop leaves cryo IOCs running (for example it could
+#                                # not disable the cryo archiver): stop them directly.  Genesis never
+#                                # writes the cold board, so its output is unchanged.  The cold-board
+#                                # output no longer blocks the cryo stop (Ells, 2026-12-08).
 #
 # PyNMR is NEVER stopped here (Ells, 2026-11-18): close its window yourself
 # when you want it stopped (it may ask "Exit While Running?", which only a
@@ -60,8 +61,8 @@ if screen -ls | grep -q "genesis-cryo-"; then
         done
         echo "[STOPPED] read-only cryo IOCs (cold-board output unchanged)"
     else
-        echo "[WARN] the cryo stop kept its IOCs (usually: cold-board output ON)."
-        echo "       If that is expected, run: $0 --cryo-readonly-kill"
+        echo "[WARN] the cryo stop left cryo IOCs running (see its messages above)."
+        echo "       To stop them anyway, run: $0 --cryo-readonly-kill"
     fi
 fi
 

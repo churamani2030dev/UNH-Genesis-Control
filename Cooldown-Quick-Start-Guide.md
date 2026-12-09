@@ -113,8 +113,11 @@ Or double-click `start_cooldown\genesis_live_stop.bat`.
   folder. This is a copy; the originals stay.
 - **PyNMR keeps running.** Stopping Genesis never stops PyNMR. Close its
   window yourself when you want it stopped.
-- **Cryo stop refused.** If the cryo stop refuses because the cold-board
-  output is ON, run `stop.sh --cryo-readonly-kill`.
+- **Cold board.** The cryo stop logs the cold-board output state but no
+  longer refuses when it is ON: the supply is the NMR varactor bias and
+  Genesis only reads it, so stopping leaves it as it is.
+- **Cryo IOCs left running.** If the cryo stop leaves cryo IOCs running
+  for some other reason, run `stop.sh --cryo-readonly-kill`.
 
 ### Restarting only Genesis
 

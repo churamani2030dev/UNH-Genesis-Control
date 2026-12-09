@@ -431,6 +431,30 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       of the way down, not on the blue rim. M2, M3 and M5 look right against
       that drawing.)
 
+**Cryo stop on the DAQ (raised 2026-12-08)**
+- [x] 109. **Should cryo stop refuse while the varactor bias is on?** Utsav's
+      `cryo_physical.sh stop` keeps every cryo IOC running if
+      `COLDBOARD:Coldboard_Mode` reads ON (or can't be read). That supply is
+      the cold board's varactor bias (0-19 V, sets the NMR Q-curve tune), and
+      Genesis can't switch it (`write_enabled: false`), so in normal running
+      stop refuses every time unless someone turns the bias off at the front
+      panel, which detunes the Q-curve. Options: keep the rule, warn and
+      continue, or skip it. Related: question 17; the check also reads a
+      stale ON after lost contact; and `stop.sh` suggests
+      `--cryo-readonly-kill` while Utsav's runbook says never to override.
+      Nothing found says the cold board was ever a heater (shift handbook:
+      it's the deuteron NMR tuned circuit, varactor or sapphire-capacitor
+      version; diode bias under 20 V, typically 2-15 V). The heater rules
+      (120 W trip, F1 PID, the missing `pid_coldboard`) all arrived with the
+      first cryo commit, 6ca0847. Also: the IOC allows setpoints to 30 V
+      (`voltage_limit`, `DRVH`); cap below 20 V if writes are ever enabled.
+      **Decided (Ells, 2026-12-08): no.** The check is report only: stop logs
+      `Coldboard_Mode` and carries on whatever it reads
+      (`tests/test_cryo_stop_coldboard.py`). The runbook, GENESIS_COMMANDS,
+      the start_cooldown README and the quick-start guide say so;
+      `--cryo-readonly-kill` stays as a fallback for other failures. Still
+      open: question 17 (the heater-style interlock rule) and the 30 V cap.
+
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are
       listed, with the logbook text, in the private file

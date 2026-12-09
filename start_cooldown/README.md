@@ -153,9 +153,11 @@ itself. `tests/test_start_cooldown_scripts.py` checks that nothing
 `~/UNH-Genesis-Control-local_data`, next to the repository; see
 `archive/data_paths.py`. They go to `DATA_COPY_DIR`, which defaults to the
 Windows home folder, as `Genesis_live_<date>`. This is a copy; the
-originals stay. If the cryo stop refuses because the cold-board output is
-ON, use `stop.sh --cryo-readonly-kill`. It stops only the read-only cryo
-IOCs; Genesis never writes the cold board.
+originals stay. The cryo stop logs the cold-board output state but does
+not refuse when it is ON (Ells, 2026-12-08): the supply is the NMR varactor
+bias, Genesis never writes it, and stopping leaves it as it is. If the cryo
+stop leaves cryo IOCs running for another reason, use
+`stop.sh --cryo-readonly-kill`. It stops only the read-only cryo IOCs.
 
 ### Updating
 
