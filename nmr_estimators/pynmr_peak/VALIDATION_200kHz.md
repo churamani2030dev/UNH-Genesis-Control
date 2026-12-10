@@ -20,7 +20,7 @@ baseline -> TE -> spin-up to 40 % -> relax. Statistics over the 533 events with 
 | ND3 | 533 | 0 | 0 | +0.23 | 0.35 | 1.80 |
 | propanediol (no preset; d-butanol line used) | 533 | 0 | 0 | -0.65 | 0.73 | 1.70 |
 
-### AI-peak-n (`aiany`, 3 networks `models/narrow/aipeak_n_s{0,1,2}.pt`)
+### AI-peak-n.1 (first version, replaced by n.2 below)
 | Scenario | n | rejected | false | bias (pp) | RMS (pp) | max (pp) |
 |---|---|---|---|---|---|---|
 | d-butanol 13th/15th nominal | 533 | 0 | 0 | -0.06 | 0.31 | 2.25 |
@@ -34,6 +34,37 @@ baseline -> TE -> spin-up to 40 % -> relax. Statistics over the 533 events with 
 | d-butanol, +-250 kHz window | 533 | 0 | 0 | +0.00 | 0.30 | 2.23 |
 | ND3 | 533 | 0 | 0 | -0.04 | 0.31 | 1.75 |
 | propanediol (no preset; d-butanol line used) | 533 | 0 | 0 | +0.14 | 0.37 | 2.34 |
+
+### AI-peak-n.2 (`aiany`, current `models/narrow/aipeak_n_s{0,1,2}.pt`)
+| Scenario | n | rejected | false | bias (pp) | RMS (pp) | max (pp) |
+|---|---|---|---|---|---|---|
+| d-butanol 13th/15th nominal | 533 | 0 | 0 | -0.05 | 0.31 | 1.87 |
+| d-butanol 12th nominal | 533 | 0 | 0 | +0.06 | 0.28 | 1.49 |
+| d-butanol detuned Q-meter | 533 | 0 | 0 | +0.12 | 0.35 | 3.31 |
+| d-butanol phase +9 deg | 533 | 0 | 0 | +0.11 | 0.39 | 3.96 |
+| d-butanol field +30 kHz | 533 | 0 | 0 | -0.01 | 0.28 | 3.53 |
+| d-butanol baseline drift | 533 | 0 | 0 | -0.03 | 0.28 | 2.09 |
+| d-butanol negative P | 531 | 0 | 0 | +0.16 | 0.36 | 1.90 |
+| d-butanol 4x noise | 531 | 2 | 0 | +0.49 | 1.14 | 7.27 |
+| d-butanol, +-250 kHz window | 532 | 1 | 0 | +0.00 | 0.31 | 2.28 |
+| ND3 | 533 | 0 | 0 | +0.28 | 0.40 | 1.75 |
+| propanediol (no preset; d-butanol line used) | 533 | 0 | 0 | -0.15 | 0.35 | 1.62 |
+
+### Real UNH Q-meter curve (no PyNMR baseline), +-200 kHz
+Simulated d-butanol lines added to 12 real UNH sweeps (Dec 9 2026, cut to 31.75 +- 0.2 MHz; the Q-meter curve
+bends ~0.018 V inside the window). Mean P over the 12 sweeps; "amp" = line peak height at P = 40 %:
+
+| true P | amp 0.003 V | amp 0.01 V | amp 0.03 V | amp 0.3 V |
+|---|---|---|---|---|
+| n.1, 44 % | 1.3 / 0.8 | 25.2 / none | 42.2 / none | 44.0 / 44.1 |
+| n.2, 44 % | 46.5 / none | 44.7 / 42.8 | 44.9 / 43.8 | 43.8 / 44.1 |
+| n.2, 25 % | none / none | 28.1 / 24.7 | 26.4 / 24.1 | 25.0 / 25.0 |
+| n.2, 10 % | none / none | none / none | 13.4 / 9.3 | 10.5 / 11.1 |
+| n.2, -20 % | none / none | none / none | -21.4 / -19.2 | -20.4 / -19.5 |
+
+(x / y = line pointing up / down; "none" = no P reported, the line is too small to read on this curve.)
+RMS error over all cells with a value: n.1 16.2 pp, n.2 1.3 pp (max 3.4 pp).
+On the 501 real sweeps themselves (only a thermal-equilibrium line, too small for one sweep) n.2 reports no P on any.
 
 ## 2. +-400 kHz: unchanged
 `validate_any.py v451peak,v4any val out/v4_400` over the original 12 x 550 sweeps (`make_val.sh`): the add-on gives

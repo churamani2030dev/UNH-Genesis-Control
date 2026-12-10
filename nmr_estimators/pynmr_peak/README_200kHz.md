@@ -11,7 +11,7 @@ file or model**:
 
 The choice is made per sweep from the sweep's own frequency axis, so nothing has to be switched by hand.
 Ports (8780 in, 8792 V4, 8793 AI), CSV names and columns, the estimator window and the Genesis overlay are
-the same as before. The CSV `version` column shows `...+...-n.1` and, in the narrow path, the result is fit on
+the same as before. The CSV `version` column shows `...+...-n.2` (AI) / `...-n.1` (V4) and, in the narrow path, the result is fit on
 the +-200 kHz window only.
 
 How the narrow path works
@@ -23,6 +23,10 @@ How the narrow path works
   No P (`NO_LINE`) when the sweep has no line: besides the usual SNR test, the RMS left after a cubic over the whole
   window must be at least 2x the noise (noise + smooth Q-meter curve give ~1, e.g. when PyNMR has no baseline yet;
   a line at P >= 2 % gives >~6).
+  **n.2 (Dec 9 2026)**: retrained after the first UNH run at +-200 kHz, where n.1 read ~10 % against V4.5.1's ~44 %.
+  There, PyNMR sent sweeps without a baseline, so the Q-meter curve was still in the window and bent more than the
+  line; n.1 had only seen gentle backgrounds. n.2 adds 1M sweeps with parabola/cubic backgrounds of 0.1-100x the
+  line height (`gen_train_narrow_bg.py`) to the n.1 set, and rejects (`AI_REJECTED`) any result with sigma > 3 pp.
 
 ## Start (UNH DAQ, or a Mac)
 

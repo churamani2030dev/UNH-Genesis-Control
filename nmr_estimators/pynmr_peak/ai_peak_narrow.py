@@ -12,7 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class AIPeakNarrow(AIPeak):
-    version = "2.0.1-n.1"
+    version = "2.0.1-n.2"
+    SIGMA_MAX = 0.03   # n.2 is trained on strong Q-meter curves; sweeps it cannot read come back with sigma >= ~3 pp
 
     def __init__(self, model_dir=os.path.join(HERE, "models", "narrow")):
         torch.set_num_threads(1)
